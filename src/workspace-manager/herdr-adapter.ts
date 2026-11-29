@@ -95,6 +95,21 @@ const HERDR_ENVIRONMENT_KEYS = [
   'HERDR_PANE_ID',
   'HERDR_BIN_PATH',
 ];
+// An agent orchestration session's markers, such as PI_ORCHESTRATION_SESSION_ID,
+// PI_PARENT_ORCHESTRATION_SESSION_ID and OPENCODE_LAUNCH_ORCHESTRATION_SESSION_ID.
+// The server outlives this command and restores sessions that would inherit
+// them and act as that orchestrator.
+const ORCHESTRATION_VARIABLE = /^(PI|OPENCODE)_(\w+_)?ORCHESTRATION_/;
+
+function serverEnvironment(
+  environment: Record<string, string>
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(environment).filter(
+      ([key]) => !ORCHESTRATION_VARIABLE.test(key)
+    )
+  );
+}
 
 function commandContext(
   dependencies: HerdrAdapterDependencies = {}
@@ -384,7 +399,7 @@ function isServerNotRunning(result: {
 function spawnHerdrServer(context: HerdrCommandContext): OperationResult {
   try {
     const server = Bun.spawn([context.binary, 'server'], {
-      env: context.environment,
+      env: serverEnvironment(context.environment),
       stdin: 'ignore',
       stdout: 'ignore',
       stderr: 'ignore',
@@ -601,8 +616,18 @@ async function ensureWorkspace(
   target: ManagedWorkspaceTarget,
   excludedWorkspaceIds = new Set<string>()
 ): Promise<{ workspace: HerdrWorkspace; existed: boolean }> {
-  const listed = await listWorkspaces(context, { startServer: true });
-  if (!listed.success) fail(listed.error);
+  // Only the config's explicit choice of Herdr starts its server. A pane's
+  // server is already running; when it is not, HERDR_ENV is stale.
+  const listed = await listWorkspaces(context, {
+    startServer: !context.insideHerdr,
+  });
+  if (!listed.success) {
+    fail(
+      isServerNotRunning(listed)
+        ? `The Herdr server for this pane is not running (${listed.error})`
+        : listed.error
+    );
+  }
 
   const canonicalName = getManagedWorkspaceName(target.repoName, target.branch);
   const collisionSafeName = getCollisionSafeManagedWorkspaceName(

@@ -143,11 +143,15 @@ describe('Herdr app provider resolution', () => {
       'herdr-app',
       'herdr',
       'herdr',
-      'herdr',
+      // Outside a legacy Herdr pane, legacy Herdr is never the fallback.
+      'herdr-app',
     ]);
 
     await createFakeHerdrApp(fakeDir, { spaces, window: false });
-    expect(resolveWorkspaceManagerProvider(undefined, app)).toBe('herdr');
+    expect([
+      resolveWorkspaceManagerProvider(undefined, app),
+      resolveWorkspaceManagerProvider('herdr', app),
+    ]).toEqual(['herdr-app', 'herdr']);
     await rm(fakeDir, { recursive: true, force: true });
   });
 

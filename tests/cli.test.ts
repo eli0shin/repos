@@ -12,7 +12,12 @@ import { version } from '../package.json';
 import { cloneBare, cloneRepo, runGitCommand } from '../src/git/index.ts';
 import { writeConfig } from '../src/config.ts';
 import type { ReposConfig } from '../src/types.ts';
-import { createFakeHerdr } from './fake-herdr.ts';
+import {
+  createFakeHerdr,
+  readFakeHerdrServers,
+  readFakeHerdrState,
+} from './fake-herdr.ts';
+import { createFakeHerdrApp, readFakeHerdrAppState } from './fake-herdr-app.ts';
 import { createTestRepo as createSeedRepo, tmpRoot } from './helpers.ts';
 
 // Helper to run CLI and capture output
@@ -373,6 +378,8 @@ describe.serial('CLI Workspace Manager defaults', () => {
   const featurePath = join(testDir, 'repo-feature');
   const configHome = join(testDir, 'config');
   let herdr: Record<string, string>;
+  let herdrStatePath: string;
+  let appStatePath: string;
 
   function env(
     overrides: Record<string, string | undefined> = {}
@@ -411,39 +418,106 @@ describe.serial('CLI Workspace Manager defaults', () => {
     await runGitCommand(['push', '-u', 'origin', 'main'], seedPath);
     const cloned = await cloneRepo(remotePath, repoPath);
     if (!cloned.success) throw new Error(cloned.error);
-    // No workspaceManager: Herdr is the default.
+    // No workspaceManager: the Herdr app is the default.
     await writeConfig(join(configHome, 'repos', 'config.json'), {
       repos: [{ name: 'repo', url: remotePath, path: repoPath }],
       config: { updateBehavior: 'off' },
     });
-    const fake = await createFakeHerdr(fakeDir);
+    // Legacy Herdr is installed but its server is not running, as when the
+    // hidden server started from a shell whose Herdr app window was closed.
+    const fake = await createFakeHerdr(fakeDir, { running: false });
+    herdrStatePath = fake.statePath;
     herdr = {
       FAKE_HERDR_STATE: fake.statePath,
       FAKE_HERDR_SERVER_SOCKET: fake.serverSocketPath,
       FAKE_HERDR_SERVER_READY: fake.serverReadyPath,
     };
+    ({ statePath: appStatePath } = await createFakeHerdrApp(fakeDir, {
+      window: false,
+    }));
   });
 
   afterAll(async () => {
     await rm(testDir, { recursive: true, force: true });
   });
 
-  test('work opens a Herdr workspace when no Workspace Manager is configured', async () => {
-    expect(
-      await runCli(['work', '--no-focus', 'feature', 'repo'], env())
-    ).toEqual({
-      stdout: `${featurePath}\n`,
-      stderr:
-        'Creating worktree for "feature"...\nCreated worktree "repo-feature"\nOpened Herdr workspace "repo@feature"\n',
-      exitCode: 0,
+  test('without HERDR_ENV or a configured provider, uses the Herdr app and never legacy Herdr', async () => {
+    const orchestrator = {
+      PI_ORCHESTRATION_SESSION_ID: 'orchestrator',
+      OPENCODE_ORCHESTRATION_SESSION_ID: 'orchestrator',
+    };
+    const closed = await runCli(
+      ['work', '--no-focus', 'feature', 'repo'],
+      env(orchestrator)
+    );
+    const stackedClosed = await runCli(
+      ['stack', '--no-focus', 'feature-child'],
+      env(orchestrator),
+      featurePath
+    );
+    await Bun.write(
+      appStatePath,
+      JSON.stringify({
+        ...(await readFakeHerdrAppState(appStatePath)),
+        window: true,
+      })
+    );
+    const open = await runCli(
+      ['work', '--no-focus', 'feature', 'repo'],
+      env(orchestrator)
+    );
+
+    const notOpen =
+      'Error: The Herdr app is not open. Open it and retry (herdr-app: no Herdr window at /fake/herdr-app.sock: No such file or directory (os error 2))\n';
+    expect({
+      closed,
+      stackedClosed,
+      open,
+      spaces: (await readFakeHerdrAppState(appStatePath)).spaces.map(
+        ({ name, folder }) => ({ name, folder })
+      ),
+      herdrCalls: (await readFakeHerdrState(herdrStatePath)).calls,
+      herdrServers: await readFakeHerdrServers(herdrStatePath),
+    }).toEqual({
+      closed: {
+        stdout: '',
+        stderr: `Creating worktree for "feature"...\nCreated worktree "repo-feature"\n${notOpen}`,
+        exitCode: 1,
+      },
+      stackedClosed: {
+        stdout: '',
+        stderr: `Creating stacked branch "feature-child" from "feature"...\nCreated stacked worktree "repo-feature-child"\n${notOpen}`,
+        exitCode: 1,
+      },
+      open: {
+        stdout: `${featurePath}\n`,
+        stderr: 'Opened Herdr app space "repo@feature"\n',
+        exitCode: 0,
+      },
+      spaces: [{ name: 'repo@feature', folder: featurePath }],
+      herdrCalls: [],
+      herdrServers: [],
     });
   });
 
-  test('cleanup closes Herdr workspaces only with --tmux or inside Herdr, and ignores tmux', async () => {
+  test('cleanup closes workspaces only with --tmux or inside Herdr, and ignores tmux', async () => {
+    // Inside a Herdr pane, its server is running and legacy Herdr is used.
+    await createFakeHerdr(fakeDir, { running: true });
+    expect(
+      await runCli(
+        ['work', '--no-focus', 'feature', 'repo'],
+        env(insideHerdr())
+      )
+    ).toEqual({
+      stdout: `${featurePath}\n`,
+      stderr: 'Opened Herdr workspace "repo@feature"\n',
+      exitCode: 0,
+    });
     await runGitCommand(['push', '-u', 'origin', 'feature'], featurePath);
     await runGitCommand(['push', 'origin', '--delete', 'feature'], repoPath);
     const removal =
       'Would remove repo/feature (upstream deleted)\n\nWould remove 1 worktree(s) (1 upstream deleted)\n';
+    const appClosure = 'Would close Herdr app space "repo@feature"\n';
     const closure = 'Would close Herdr workspace "repo@feature"\n';
     const preview = async (
       args: string[],
@@ -459,7 +533,7 @@ describe.serial('CLI Workspace Manager defaults', () => {
       await preview([], { TMUX: '/tmp/tmux-1000/default,1,0' }),
     ]).toEqual([
       removal,
-      removal + closure,
+      removal + appClosure,
       removal + closure,
       removal,
       removal,

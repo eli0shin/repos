@@ -25,6 +25,8 @@ export type FakeHerdrState = {
   calls: {
     args: string[];
     environment: Record<string, string | undefined>;
+    // Every variable whose name mentions ORCHESTRATION, with its value.
+    orchestration?: Record<string, string>;
   }[];
   failure?: { command: string; code: string; message: string };
   barePaths?: string[];
@@ -56,6 +58,9 @@ state.calls.push({
     HERDR_WORKSPACE_ID: process.env.HERDR_WORKSPACE_ID,
     HERDR_BIN_PATH: process.env.HERDR_BIN_PATH,
   },
+  orchestration: Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.includes('ORCHESTRATION'))
+  ),
 });
 // Startup and readiness probes overlap. Publish complete JSON atomically so
 // another fake process never reads a truncated state file.
@@ -81,6 +86,12 @@ if (state.failure && command.startsWith(state.failure.command)) {
 if (args[0] === 'server') {
   state.running = true;
   await save();
+  // Readiness probes overwrite the state file, so each server start is also
+  // logged where only servers write.
+  const serverLog = Bun.file(statePath + '.servers');
+  const servers = (await serverLog.exists()) ? await serverLog.json() : [];
+  servers.push(state.calls.at(-1));
+  await Bun.write(serverLog, JSON.stringify(servers));
   if (process.env.FAKE_HERDR_SERVER_READY) {
     await Bun.write(process.env.FAKE_HERDR_SERVER_READY, 'ready');
   }
@@ -261,6 +272,7 @@ export async function createFakeHerdr(
   );
   await chmod(binary, 0o755);
   await Bun.write(statePath, JSON.stringify(state));
+  await rm(`${statePath}.servers`, { force: true });
   await Bun.write(serverSocketPath, 'fake socket');
   if (state.running) await Bun.write(serverReadyPath, 'ready');
   else await rm(serverReadyPath, { force: true });
@@ -284,6 +296,17 @@ function isFakeHerdrWorkspace(value: unknown): value is FakeHerdrWorkspace {
   );
 }
 
+function isFakeHerdrCall(
+  value: unknown
+): value is FakeHerdrState['calls'][number] {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.args) &&
+    value.args.every((arg) => typeof arg === 'string') &&
+    isRecord(value.environment)
+  );
+}
+
 function isFakeHerdrState(value: unknown): value is FakeHerdrState {
   return (
     isRecord(value) &&
@@ -293,6 +316,19 @@ function isFakeHerdrState(value: unknown): value is FakeHerdrState {
     value.workspaces.every(isFakeHerdrWorkspace) &&
     Array.isArray(value.calls)
   );
+}
+
+// Every `herdr server` the fake started, as recorded calls.
+export async function readFakeHerdrServers(
+  statePath: string
+): Promise<FakeHerdrState['calls']> {
+  const log = Bun.file(`${statePath}.servers`);
+  if (!(await log.exists())) return [];
+  const servers: unknown = await log.json();
+  if (!Array.isArray(servers) || !servers.every(isFakeHerdrCall)) {
+    throw new Error('Invalid fake Herdr server log');
+  }
+  return servers;
 }
 
 export async function readFakeHerdrState(
