@@ -1,5 +1,11 @@
 # repos
 
+## 3.2.0
+
+### Minor Changes
+
+- [#138](https://github.com/eli0shin/repos/pull/138) [`5b108c9`](https://github.com/eli0shin/repos/commit/5b108c94515524b8151985c0fa397051e221fbed) Thanks [@eli0shin](https://github.com/eli0shin)! - Repos never falls back to legacy Herdr or starts its server implicitly. Without `HERDR_ENV=1` or `workspaceManager: "herdr"`, the Herdr app (or herdr-frontend) is the Workspace Manager, and opening a workspace fails with a clear error when its window is not open. The configured Herdr provider starts its server only outside a Herdr pane, without the caller's orchestration variables.
+
 ## 3.1.0
 
 ### Minor Changes
