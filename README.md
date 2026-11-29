@@ -42,6 +42,6 @@ curl -fsSL https://raw.githubusercontent.com/eli0shin/repos/main/install.sh | ba
 | `work <branch>`                               | Create worktree and cd into it (shell function)      |
 | `work-clean [args...]`                        | Remove worktree and cd to logical parent destination |
 
-Herdr is the default Workspace Manager; set `config.workspaceManager` to `"herdr-app"` to use the Herdr app outside a managed environment. The `--tmux`, `--no-tmux`, and `--no-focus` flags keep their historical names and control the selected provider.
+The Herdr app is the default Workspace Manager. Repos uses legacy Herdr only inside a Herdr pane (`HERDR_ENV=1`) or when `config.workspaceManager` is `"herdr"`, and never starts a Herdr server implicitly. The `--tmux`, `--no-tmux`, and `--no-focus` flags keep their historical names and control the selected provider.
 
 See [USERGUIDE.md](./USERGUIDE.md) for complete documentation, including Workspace Manager selection and repo-local worktree setup examples.

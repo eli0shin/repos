@@ -90,8 +90,9 @@ async function runHerdrApp(
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error ? error.message : 'Failed to run the Herdr app',
+      error: `Cannot run the Herdr app CLI "${context.binary}": ${
+        error instanceof Error ? error.message : 'unknown error'
+      }`,
     };
   }
 }

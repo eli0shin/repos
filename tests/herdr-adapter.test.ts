@@ -15,6 +15,7 @@ import {
 import { getCollisionSafeManagedWorkspaceName } from '../src/workspace-manager/name.ts';
 import {
   createFakeHerdr,
+  readFakeHerdrServers,
   readFakeHerdrState,
   type FakeHerdrWorkspace,
 } from './fake-herdr.ts';
@@ -76,15 +77,30 @@ function captureStream(stream: NodeJS.WriteStream): {
 }
 
 describe('Workspace Manager provider resolution', () => {
-  test('uses environment markers before config and defaults to Herdr', () => {
+  test('uses legacy Herdr only inside its panes or when configured, and defaults to the Herdr app', () => {
     expect([
       resolveWorkspaceManagerProvider(undefined, {}),
       resolveWorkspaceManagerProvider('herdr', {}),
       resolveWorkspaceManagerProvider('herdr-app', {}),
       resolveWorkspaceManagerProvider('herdr-app', { HERDR_ENV: '1' }),
+      resolveWorkspaceManagerProvider(undefined, { HERDR_ENV: '1' }),
+      // Only HERDR_ENV=1 marks a legacy Herdr pane.
+      resolveWorkspaceManagerProvider(undefined, {
+        HERDR_ENV: '0',
+        HERDR_SOCKET_PATH: '/tmp/herdr.sock',
+        HERDR_BIN_PATH: '/opt/homebrew/bin/herdr',
+      }),
       // tmux is no longer a Workspace Manager, so its marker means nothing.
       resolveWorkspaceManagerProvider(undefined, { TMUX: '/tmp/tmux' }),
-    ]).toEqual(['herdr', 'herdr', 'herdr-app', 'herdr', 'herdr']);
+    ]).toEqual([
+      'herdr-app',
+      'herdr',
+      'herdr-app',
+      'herdr',
+      'herdr',
+      'herdr-app',
+      'herdr-app',
+    ]);
   });
 });
 
@@ -427,13 +443,26 @@ describe.serial('Herdr Workspace Manager adapter', () => {
     ]);
   });
 
-  test('starts the default Herdr server for no-focus work outside Herdr', async () => {
+  test('starts the configured Herdr server outside Herdr without orchestration variables', async () => {
     const fake = await createFakeHerdr(fakeDir, { running: false });
     statePath = fake.statePath;
+    const orchestration = {
+      PI_ORCHESTRATION_SESSION_ID: 'orchestrator',
+      PI_PARENT_ORCHESTRATION_SESSION_ID: 'parent',
+      PI_LAUNCH_ORCHESTRATION_SESSION_ID: 'launch',
+      OPENCODE_ORCHESTRATION_SESSION_ID: 'opencode-orchestrator',
+      OPENCODE_PARENT_ORCHESTRATION_SESSION_ID: 'opencode-parent',
+      OPENCODE_LAUNCH_ORCHESTRATION_SESSION_ID: 'opencode-launch',
+    };
     dependencies = {
       binary: fake.binary,
       environment: {
-        ...process.env,
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(
+            ([key]) => !key.includes('ORCHESTRATION')
+          )
+        ),
+        ...orchestration,
         FAKE_HERDR_STATE: statePath,
         FAKE_HERDR_SERVER_SOCKET: fake.serverSocketPath,
         FAKE_HERDR_SERVER_READY: fake.serverReadyPath,
@@ -445,6 +474,19 @@ describe.serial('Herdr Workspace Manager adapter', () => {
     const state = await readFakeHerdrState(statePath);
     expect(state.running).toBe(true);
     expect(state.calls[0]?.args).toEqual(['workspace', 'list']);
+    // The server outlives repos and restores sessions, so it must not carry
+    // the caller's orchestration session; repos' own commands still do.
+    expect({
+      servers: (await readFakeHerdrServers(statePath)).map(
+        ({ args, orchestration }) => ({ args, orchestration })
+      ),
+      opened: state.calls
+        .filter((call) => call.args[1] === 'open')
+        .map((call) => call.orchestration),
+    }).toEqual({
+      servers: [{ args: ['server'], orchestration: {} }],
+      opened: [orchestration],
+    });
     expect(
       state.calls
         .map((call) => call.args)
@@ -462,6 +504,34 @@ describe.serial('Herdr Workspace Manager adapter', () => {
         '--no-focus',
       ],
     ]);
+  });
+
+  test('fails instead of starting a server when the Herdr pane has none', async () => {
+    const fake = await createFakeHerdr(fakeDir, { running: false });
+    statePath = fake.statePath;
+    const environment = adapterEnvironment();
+    environment.FAKE_HERDR_STATE = statePath;
+    environment.FAKE_HERDR_SERVER_READY = fake.serverReadyPath;
+    exit = mockProcessExit();
+    const capture = captureStream(process.stderr);
+
+    await expect(
+      openManagedWorkspace(target, { focus: false, provider: 'herdr' })
+    ).rejects.toThrow('process.exit(1)');
+    capture.restore();
+
+    const state = await readFakeHerdrState(statePath);
+    expect({
+      stderr: capture.output,
+      running: state.running,
+      calls: state.calls.map((call) => call.args),
+    }).toEqual({
+      stderr: [
+        'Error: The Herdr server for this pane is not running (Herdr server is not running)\n',
+      ],
+      running: false,
+      calls: [['workspace', 'list']],
+    });
   });
 
   test('uses the default server namespace outside Herdr', async () => {

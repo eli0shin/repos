@@ -56,8 +56,11 @@ export function resolveWorkspaceManagerProvider(
   // A Herdr app terminal wins over HERDR_ENV: when Herdr launched herdr-core,
   // the app's terminals inherit Herdr's markers.
   if (isHerdrAppTerminal(environment)) return 'herdr-app';
+  // Legacy Herdr only inside one of its panes or when the config names it.
+  // It is never a fallback: reaching it from elsewhere would start a hidden
+  // server that restores old sessions with this shell's environment.
   if (environment.HERDR_ENV === '1') return 'herdr';
-  return configured ?? 'herdr';
+  return configured ?? 'herdr-app';
 }
 
 export async function openManagedWorkspace(
