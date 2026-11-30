@@ -23,7 +23,7 @@ const repoPath = join(testDir, 'repo');
 const configHome = join(testDir, 'config');
 const configPath = join(configHome, 'repos', 'config.json');
 // The frontend setting lives in the test's XDG_CONFIG_HOME.
-const frontendPath = join(configHome, 'herdr', 'frontend');
+const frontendPath = join(configHome, 'herdr-frontend', 'frontend');
 const parentPath = join(testDir, 'repo-parent');
 const childPath = join(testDir, 'repo-child');
 const home = fakeSpace('sp0', 'home', testDir);
@@ -182,6 +182,9 @@ describe('Herdr app provider resolution', () => {
     };
 
     const missing = managedTerminals();
+    // The herdr TUI's config directory no longer holds the setting.
+    await Bun.write(join(configHome, 'herdr', 'frontend'), 'herdr-frontend');
+    const oldPath = managedTerminals();
     const frontend = await select('herdr-frontend\n');
     const app = await select('herdr-app');
     const unrecognized = await select('herdr-frontend-nightly');
@@ -192,12 +195,13 @@ describe('Herdr app provider resolution', () => {
     // An empty XDG_CONFIG_HOME counts as unset, so HOME's .config holds it.
     const userHome = join(testDir, 'home');
     await Bun.write(
-      join(userHome, '.config', 'herdr', 'frontend'),
+      join(userHome, '.config', 'herdr-frontend', 'frontend'),
       'herdr-frontend'
     );
     const emptyXdg = managedTerminals({ XDG_CONFIG_HOME: '', HOME: userHome });
     expect({
       missing,
+      oldPath,
       frontend,
       app,
       unrecognized,
@@ -205,6 +209,7 @@ describe('Herdr app provider resolution', () => {
       emptyXdg,
     }).toEqual({
       missing: ['in-app'],
+      oldPath: ['in-app'],
       frontend: ['in-frontend'],
       app: ['in-app'],
       unrecognized: ['in-app'],
@@ -520,7 +525,7 @@ describe.serial('Herdr app CLI worktree workflow', () => {
 describe.serial('herdr-frontend CLI worktree workflow', () => {
   let frontendStatePath: string;
 
-  // Both apps are installed and `$XDG_CONFIG_HOME/herdr/frontend` selects
+  // Both apps are installed and `$XDG_CONFIG_HOME/herdr-frontend/frontend` selects
   // herdr-frontend.
   async function setupFrontend(
     initial: Partial<FakeHerdrAppState> = {},
