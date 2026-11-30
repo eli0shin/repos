@@ -1,5 +1,11 @@
 # repos
 
+## 3.3.0
+
+### Minor Changes
+
+- [#140](https://github.com/eli0shin/repos/pull/140) [`15a409e`](https://github.com/eli0shin/repos/commit/15a409eb0a42dc85e1fc13bfb03a23a892d60de0) Thanks [@eli0shin](https://github.com/eli0shin)! - The Herdr app provider reads the frontend setting from `${XDG_CONFIG_HOME:-~/.config}/herdr-frontend/frontend` instead of `herdr/frontend`. The old path is no longer read, so move the file to keep driving herdr-frontend.
+
 ## 3.2.0
 
 ### Minor Changes
