@@ -1,12 +1,16 @@
 import { expect } from 'bun:test';
-import { realpathSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGitCommand } from '../src/git/index.ts';
 
-// Git and process.cwd() report resolved paths, such as /private/tmp on macOS,
-// so tests that compare paths build them from the resolved directory.
-export const tmpRoot = realpathSync('/tmp');
+// Creates a fresh, uniquely named directory under the OS temp dir so
+// concurrent or leftover test runs never share paths. The caller removes it.
+// Git and process.cwd() report resolved paths, such as /private/var on macOS,
+// so the directory is returned resolved for tests that compare paths.
+export async function createTempDir(): Promise<string> {
+  return realpath(await mkdtemp(join(tmpdir(), 'repos-test-')));
+}
 
 export async function createTestRepo(dir: string): Promise<void> {
   await mkdir(dir, { recursive: true });

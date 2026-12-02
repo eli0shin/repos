@@ -6,7 +6,7 @@ import { runGitCommand, isGitRepo, cloneBare } from '../src/git/index.ts';
 import { removeCommand } from '../src/commands/remove.ts';
 import { readConfig, writeConfig } from '../src/config.ts';
 import type { ReposConfig } from '../src/types.ts';
-import { createTestRepo } from './helpers.ts';
+import { createTempDir, createTestRepo } from './helpers.ts';
 import { mockProcessExit, type MockExit } from './utils.ts';
 
 async function directoryExists(path: string): Promise<boolean> {
@@ -19,12 +19,17 @@ async function directoryExists(path: string): Promise<boolean> {
 }
 
 describe('repos remove command', () => {
-  const testDir = '/tmp/repos-test-remove-cmd';
-  const sourceDir = '/tmp/repos-test-remove-cmd-source';
-  const configPath = '/tmp/repos-test-remove-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let mockExit: MockExit;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-remove-cmd');
+    sourceDir = join(root, 'repos-test-remove-cmd-source');
+    configPath = join(root, 'repos-test-remove-cmd-config', 'config.json');
     mockExit = mockProcessExit();
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
@@ -32,12 +37,7 @@ describe('repos remove command', () => {
 
   afterEach(async () => {
     mockExit.mockRestore();
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-remove-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('removes repo from config without deleting directory', async () => {
@@ -149,7 +149,7 @@ describe('repos remove command', () => {
 
   test('fails for unknown repo name', async () => {
     await writeConfig(configPath, {
-      repos: [{ name: 'repo', url: sourceDir, path: '/tmp/whatever' }],
+      repos: [{ name: 'repo', url: sourceDir, path: join(root, 'whatever') }],
     });
 
     await expect(

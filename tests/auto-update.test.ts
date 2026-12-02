@@ -1,14 +1,22 @@
-import { describe, expect, test, afterEach } from 'bun:test';
+import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
 import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { handleAutoUpdate } from '../src/auto-update.ts';
 import { writeUpdateState } from '../src/update-state.ts';
+import { createTempDir } from './helpers.ts';
 
 describe('handleAutoUpdate', () => {
-  const testStatePath = '/tmp/repos-test-auto-update-state';
+  let root: string;
+  let testStatePath: string;
   const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
+  beforeEach(async () => {
+    root = await createTempDir();
+    testStatePath = join(root, 'repos-test-auto-update-state');
+  });
+
   afterEach(async () => {
-    await rm(testStatePath, { force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns no message when state is empty and behavior is auto', async () => {

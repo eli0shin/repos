@@ -10,24 +10,47 @@ import {
   createFakeHerdrApp,
   fakeSpace,
   readFakeHerdrAppState,
+  type FakeHerdrAppSpace,
   type FakeHerdrAppState,
 } from './fake-herdr-app.ts';
-import { createTestRepo, tmpRoot } from './helpers.ts';
+import { createTempDir, createTestRepo } from './helpers.ts';
 
 const root = import.meta.dir.replace('/tests', '');
-const testDir = join(tmpRoot, `repos-test-herdr-app-cli-${process.pid}`);
-const fakeDir = join(testDir, 'bin');
-const seedPath = join(testDir, 'seed');
-const remotePath = join(testDir, 'remote.git');
-const repoPath = join(testDir, 'repo');
-const configHome = join(testDir, 'config');
-const configPath = join(configHome, 'repos', 'config.json');
-// The frontend setting lives in the test's XDG_CONFIG_HOME.
-const frontendPath = join(configHome, 'horde', 'frontend');
-const parentPath = join(testDir, 'repo-parent');
-const childPath = join(testDir, 'repo-child');
-const home = fakeSpace('sp0', 'home', testDir);
+let tempRoot: string;
+let testDir: string;
+let fakeDir: string;
+let seedPath: string;
+let remotePath: string;
+let repoPath: string;
+let configHome: string;
+let configPath: string;
+let frontendPath: string;
+let parentPath: string;
+let childPath: string;
+let home: FakeHerdrAppSpace;
+let homeSpace: { id: string; name: string; folder: string };
 let statePath: string;
+
+beforeEach(async () => {
+  tempRoot = await createTempDir();
+  testDir = join(tempRoot, 'repos-test-herdr-app-cli');
+  fakeDir = join(testDir, 'bin');
+  seedPath = join(testDir, 'seed');
+  remotePath = join(testDir, 'remote.git');
+  repoPath = join(testDir, 'repo');
+  configHome = join(testDir, 'config');
+  configPath = join(configHome, 'repos', 'config.json');
+  // The frontend setting lives in the test's XDG_CONFIG_HOME.
+  frontendPath = join(configHome, 'horde', 'frontend');
+  parentPath = join(testDir, 'repo-parent');
+  childPath = join(testDir, 'repo-child');
+  home = fakeSpace('sp0', 'home', testDir);
+  homeSpace = { id: 'sp0', name: 'home', folder: testDir };
+});
+
+afterEach(async () => {
+  await rm(tempRoot, { recursive: true, force: true });
+});
 
 async function setup(
   initial: Partial<FakeHerdrAppState> = {},
@@ -100,8 +123,6 @@ async function window(path = statePath): Promise<
   };
 }
 
-const homeSpace = { id: 'sp0', name: 'home', folder: testDir };
-
 describe('Herdr app provider resolution', () => {
   test('the Herdr app ranks above legacy Herdr and config, and needs this window to show the terminal', async () => {
     const remote = {
@@ -152,7 +173,6 @@ describe('Herdr app provider resolution', () => {
       resolveWorkspaceManagerProvider(undefined, app),
       resolveWorkspaceManagerProvider('herdr', app),
     ]).toEqual(['herdr-app', 'herdr']);
-    await rm(fakeDir, { recursive: true, force: true });
   });
 
   test('the frontend setting picks the window that must show the terminal', async () => {
@@ -221,19 +241,10 @@ describe('Herdr app provider resolution', () => {
       unreadable: ['in-app'],
       emptyXdg: ['in-frontend'],
     });
-    await rm(testDir, { recursive: true, force: true });
   });
 });
 
 describe.serial('Herdr app CLI worktree workflow', () => {
-  beforeEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-  });
-
-  afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-  });
-
   test('work and stack open spaces without ever moving focus, and show them on request', async () => {
     await setup();
     expect(await runCli(['work', '--no-focus', 'parent', 'repo'])).toEqual({
@@ -364,8 +375,13 @@ describe.serial('Herdr app CLI worktree workflow', () => {
 
   // A space opened by hand keeps the folder it started in, and the app names
   // it after the checkout its terminal works in.
-  const repoSpace = fakeSpace('sp9', 'repo', configHome, 't9');
-  const repoSpaceInWindow = { id: 'sp9', name: 'repo', folder: configHome };
+  let repoSpace: FakeHerdrAppSpace;
+  let repoSpaceInWindow: { id: string; name: string; folder: string };
+
+  beforeEach(() => {
+    repoSpace = fakeSpace('sp9', 'repo', configHome, 't9');
+    repoSpaceInWindow = { id: 'sp9', name: 'repo', folder: configHome };
+  });
 
   test('an indexed clean from another space keeps focus where it is', async () => {
     await setup({
@@ -553,14 +569,6 @@ describe.serial('Horde CLI worktree workflow', () => {
   async function herdrAppCalls(): Promise<string[][]> {
     return (await readFakeHerdrAppState(statePath)).calls;
   }
-
-  beforeEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-  });
-
-  afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-  });
 
   test('inside Horde, work and clean drive its window and leave the Herdr app alone', async () => {
     await setupFrontend({}, 'herdr');

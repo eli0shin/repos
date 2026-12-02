@@ -5,17 +5,22 @@ import { join } from 'node:path';
 import { isGitRepo, isBareRepo } from '../src/git/index.ts';
 import { addCommand } from '../src/commands/add.ts';
 import { readConfig, writeConfig } from '../src/config.ts';
-import { createTestRepo } from './helpers.ts';
+import { createTempDir, createTestRepo } from './helpers.ts';
 import { mockProcessExit, type MockExit } from './utils.ts';
 
 describe('repos add command', () => {
-  const testDir = '/tmp/repos-test-add-cmd';
-  const sourceDir = '/tmp/repos-test-add-cmd-source';
-  const configPath = '/tmp/repos-test-add-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let mockExit: MockExit;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-add-cmd');
+    sourceDir = join(root, 'repos-test-add-cmd-source');
+    configPath = join(root, 'repos-test-add-cmd-config', 'config.json');
     mockExit = mockProcessExit();
     originalCwd = process.cwd();
     await mkdir(testDir, { recursive: true });
@@ -27,12 +32,7 @@ describe('repos add command', () => {
   afterEach(async () => {
     mockExit.mockRestore();
     process.chdir(originalCwd);
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-add-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('clones and tracks a regular repo', async () => {

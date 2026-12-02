@@ -2,13 +2,13 @@ import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
 import { chmod, mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getPullRequestStatus } from '../src/github.ts';
-import { tmpRoot } from './helpers.ts';
+import { createTempDir } from './helpers.ts';
 
 describe('getPullRequestStatus', () => {
-  const testDir = join(tmpRoot, 'repos-test-github');
-  const binDir = join(testDir, 'bin');
-  const worktreePath = join(testDir, 'worktree');
-  const recordPath = join(testDir, 'record.json');
+  let testDir: string;
+  let binDir: string;
+  let worktreePath: string;
+  let recordPath: string;
   let originalPath: string | undefined;
   let originalGhStdout: string | undefined;
   let originalGhExit: string | undefined;
@@ -22,6 +22,10 @@ describe('getPullRequestStatus', () => {
     originalGhSleepMs = process.env.GH_SLEEP_MS;
     originalRecordPath = process.env.RECORD_PATH;
 
+    testDir = await createTempDir();
+    binDir = join(testDir, 'bin');
+    worktreePath = join(testDir, 'worktree');
+    recordPath = join(testDir, 'record.json');
     await mkdir(binDir, { recursive: true });
     await mkdir(worktreePath, { recursive: true });
     await Bun.write(

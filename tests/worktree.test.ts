@@ -24,7 +24,7 @@ import { rebaseCommand } from '../src/commands/rebase.ts';
 import { writeConfig, readConfig } from '../src/config.ts';
 import type { ReposConfig } from '../src/types.ts';
 import { mockProcessExit, type MockExit } from './utils.ts';
-import { anyString } from './helpers.ts';
+import { anyString, createTempDir } from './helpers.ts';
 
 // Helper to create a test repo with commits (uses 'main' as default branch)
 async function createTestRepo(dir: string): Promise<void> {
@@ -36,12 +36,17 @@ async function createTestRepo(dir: string): Promise<void> {
 }
 
 describe('repos work command', () => {
-  const testDir = '/tmp/repos-test-work-cmd';
-  const sourceDir = '/tmp/repos-test-work-cmd-source';
-  const configPath = '/tmp/repos-test-work-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-work-cmd');
+    sourceDir = join(root, 'repos-test-work-cmd-source');
+    configPath = join(root, 'repos-test-work-cmd-config', 'config.json');
     originalCwd = process.cwd();
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
@@ -49,12 +54,7 @@ describe('repos work command', () => {
 
   afterEach(async () => {
     process.chdir(originalCwd);
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-work-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('creates worktree for a bare repo', async () => {
@@ -299,7 +299,7 @@ describe('repos work command', () => {
       bareDir
     );
 
-    process.chdir('/tmp');
+    process.chdir(root);
 
     const output: string[] = [];
     const originalWrite = process.stdout.write.bind(process.stdout);
@@ -602,13 +602,18 @@ describe('repos work command', () => {
 });
 
 describe('repos clean command', () => {
-  const testDir = '/tmp/repos-test-clean-cmd';
-  const sourceDir = '/tmp/repos-test-clean-cmd-source';
-  const configPath = '/tmp/repos-test-clean-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let mockExit: MockExit;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-clean-cmd');
+    sourceDir = join(root, 'repos-test-clean-cmd-source');
+    configPath = join(root, 'repos-test-clean-cmd-config', 'config.json');
     originalCwd = process.cwd();
     mockExit = mockProcessExit();
     await mkdir(testDir, { recursive: true });
@@ -618,12 +623,7 @@ describe('repos clean command', () => {
   afterEach(async () => {
     process.chdir(originalCwd);
     mockExit.mockRestore();
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-clean-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('removes a worktree', async () => {
@@ -1236,22 +1236,22 @@ describe('repos clean command', () => {
 });
 
 describe('repos main command', () => {
-  const testDir = '/tmp/repos-test-return-cmd';
-  const sourceDir = '/tmp/repos-test-return-cmd-source';
-  const configPath = '/tmp/repos-test-return-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-return-cmd');
+    sourceDir = join(root, 'repos-test-return-cmd-source');
+    configPath = join(root, 'repos-test-return-cmd-config', 'config.json');
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-return-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('outputs main worktree path for bare repo', async () => {
@@ -1303,11 +1303,16 @@ describe('repos main command', () => {
 });
 
 describe('repos rebase command', () => {
-  const testDir = '/tmp/repos-test-rebase-cmd';
-  const remoteDir = '/tmp/repos-test-rebase-cmd-remote';
-  const configPath = '/tmp/repos-test-rebase-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let remoteDir: string;
+  let configPath: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-rebase-cmd');
+    remoteDir = join(root, 'repos-test-rebase-cmd-remote');
+    configPath = join(root, 'repos-test-rebase-cmd-config', 'config.json');
     await mkdir(testDir, { recursive: true });
     // Create a bare remote repo
     await mkdir(remoteDir, { recursive: true });
@@ -1315,12 +1320,7 @@ describe('repos rebase command', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(remoteDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-rebase-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('rebases worktree on default branch', async () => {
@@ -1583,22 +1583,22 @@ describe('repos rebase command', () => {
 });
 
 describe('worktree workflow integration', () => {
-  const testDir = '/tmp/repos-test-workflow';
-  const sourceDir = '/tmp/repos-test-workflow-source';
-  const configPath = '/tmp/repos-test-workflow-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-workflow');
+    sourceDir = join(root, 'repos-test-workflow-source');
+    configPath = join(root, 'repos-test-workflow-config', 'config.json');
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-workflow-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('full workflow: work -> commit -> clean', async () => {
@@ -1649,12 +1649,17 @@ describe('worktree workflow integration', () => {
 });
 
 describe('repos stack command', () => {
-  const testDir = '/tmp/repos-test-stack-cmd';
-  const sourceDir = '/tmp/repos-test-stack-cmd-source';
-  const configPath = '/tmp/repos-test-stack-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-stack-cmd');
+    sourceDir = join(root, 'repos-test-stack-cmd-source');
+    configPath = join(root, 'repos-test-stack-cmd-config', 'config.json');
     originalCwd = process.cwd();
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
@@ -1662,12 +1667,7 @@ describe('repos stack command', () => {
 
   afterEach(async () => {
     process.chdir(originalCwd);
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-stack-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('creates stacked worktree from parent branch', async () => {
@@ -1853,12 +1853,17 @@ describe('repos stack command', () => {
 });
 
 describe('repos restack command', () => {
-  const testDir = '/tmp/repos-test-restack-cmd';
-  const sourceDir = '/tmp/repos-test-restack-cmd-source';
-  const configPath = '/tmp/repos-test-restack-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-restack-cmd');
+    sourceDir = join(root, 'repos-test-restack-cmd-source');
+    configPath = join(root, 'repos-test-restack-cmd-config', 'config.json');
     originalCwd = process.cwd();
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
@@ -1866,12 +1871,7 @@ describe('repos restack command', () => {
 
   afterEach(async () => {
     process.chdir(originalCwd);
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-restack-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('rebases on parent branch when parent exists', async () => {
@@ -2348,12 +2348,17 @@ describe('repos restack command', () => {
 });
 
 describe('repos unstack command', () => {
-  const testDir = '/tmp/repos-test-unstack-cmd';
-  const sourceDir = '/tmp/repos-test-unstack-cmd-source';
-  const configPath = '/tmp/repos-test-unstack-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-unstack-cmd');
+    sourceDir = join(root, 'repos-test-unstack-cmd-source');
+    configPath = join(root, 'repos-test-unstack-cmd-config', 'config.json');
     originalCwd = process.cwd();
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
@@ -2361,12 +2366,7 @@ describe('repos unstack command', () => {
 
   afterEach(async () => {
     process.chdir(originalCwd);
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-unstack-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('unstacks branch onto default branch and removes stack entry', async () => {
@@ -2907,12 +2907,17 @@ describe('repos unstack command', () => {
 });
 
 describe('repos continue command', () => {
-  const testDir = '/tmp/repos-test-continue-cmd';
-  const sourceDir = '/tmp/repos-test-continue-cmd-source';
-  const configPath = '/tmp/repos-test-continue-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-continue-cmd');
+    sourceDir = join(root, 'repos-test-continue-cmd-source');
+    configPath = join(root, 'repos-test-continue-cmd-config', 'config.json');
     originalCwd = process.cwd();
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
@@ -2920,12 +2925,7 @@ describe('repos continue command', () => {
 
   afterEach(async () => {
     process.chdir(originalCwd);
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-continue-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('fails when no rebase is in progress', async () => {

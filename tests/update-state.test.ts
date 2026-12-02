@@ -1,11 +1,13 @@
-import { describe, expect, test, afterEach } from 'bun:test';
+import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
 import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   readUpdateState,
   writeUpdateState,
   shouldCheckForUpdate,
   getUpdateStatePath,
 } from '../src/update-state.ts';
+import { createTempDir } from './helpers.ts';
 
 describe('getUpdateStatePath', () => {
   test('returns path in home directory', () => {
@@ -15,10 +17,16 @@ describe('getUpdateStatePath', () => {
 });
 
 describe('readUpdateState', () => {
-  const testStatePath = '/tmp/repos-test-update-state';
+  let root: string;
+  let testStatePath: string;
+
+  beforeEach(async () => {
+    root = await createTempDir();
+    testStatePath = join(root, 'repos-test-update-state');
+  });
 
   afterEach(async () => {
-    await rm(testStatePath, { force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns null when file does not exist', async () => {
@@ -61,10 +69,16 @@ describe('readUpdateState', () => {
 });
 
 describe('writeUpdateState', () => {
-  const testStatePath = '/tmp/repos-test-update-state';
+  let root: string;
+  let testStatePath: string;
+
+  beforeEach(async () => {
+    root = await createTempDir();
+    testStatePath = join(root, 'repos-test-update-state');
+  });
 
   afterEach(async () => {
-    await rm(testStatePath, { force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('writes state to file', async () => {

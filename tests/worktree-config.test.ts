@@ -5,12 +5,15 @@ import {
   readWorktreeConfig,
   getMainWorktreeResolution,
 } from '../src/worktree-config.ts';
+import { createTempDir } from './helpers.ts';
 
 describe('readWorktreeConfig', () => {
-  const testDir = '/tmp/repos-test-worktree-config';
-  const configPath = join(testDir, '.repos', 'worktree.json');
+  let testDir: string;
+  let configPath: string;
 
   beforeEach(async () => {
+    testDir = await createTempDir();
+    configPath = join(testDir, '.repos', 'worktree.json');
     await mkdir(join(testDir, '.repos'), { recursive: true });
   });
 

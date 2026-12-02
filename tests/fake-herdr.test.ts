@@ -1,8 +1,13 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { rm } from 'node:fs/promises';
 import { createFakeHerdr } from './fake-herdr.ts';
+import { createTempDir } from './helpers.ts';
 
-const testDir = `/tmp/repos-test-fake-herdr-${process.pid}`;
+let testDir: string;
+
+beforeEach(async () => {
+  testDir = await createTempDir();
+});
 
 afterEach(async () => {
   await rm(testDir, { recursive: true, force: true });

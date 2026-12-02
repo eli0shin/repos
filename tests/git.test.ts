@@ -28,7 +28,12 @@ import {
   localBranchExists,
 } from '../src/git/index.ts';
 
-import { anyString, arrayContaining, matchString } from './helpers.ts';
+import {
+  anyString,
+  arrayContaining,
+  createTempDir,
+  matchString,
+} from './helpers.ts';
 
 describe('runGitCommand', () => {
   test('runs git version successfully', async () => {
@@ -47,14 +52,17 @@ describe('runGitCommand', () => {
 });
 
 describe('isGitRepo', () => {
-  const testDir = '/tmp/repos-test-git';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-git');
     await mkdir(testDir, { recursive: true });
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns true for a git repository', async () => {
@@ -69,15 +77,18 @@ describe('isGitRepo', () => {
   });
 
   test('returns false for non-existent directory', async () => {
-    const result = await isGitRepo('/tmp/does-not-exist-xyz');
+    const result = await isGitRepo(join(root, 'does-not-exist'));
     expect(result).toBe(false);
   });
 });
 
 describe('getCurrentBranch', () => {
-  const testDir = '/tmp/repos-test-branch';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-branch');
     await mkdir(testDir, { recursive: true });
     await runGitCommand(['init'], testDir);
     // Create initial commit so branch exists
@@ -87,7 +98,7 @@ describe('getCurrentBranch', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns current branch name', async () => {
@@ -106,7 +117,7 @@ describe('getCurrentBranch', () => {
   });
 
   test('returns error for non-git directory', async () => {
-    expect(await getCurrentBranch('/tmp')).toEqual({
+    expect(await getCurrentBranch(root)).toEqual({
       success: false,
       error: matchString(/fatal|not a git repository/i),
     });
@@ -114,9 +125,12 @@ describe('getCurrentBranch', () => {
 });
 
 describe('findGitRepos', () => {
-  const testDir = '/tmp/repos-test-find';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-find');
     await mkdir(testDir, { recursive: true });
     // Create two git repos and one regular directory
     await mkdir(join(testDir, 'repo1'), { recursive: true });
@@ -128,7 +142,7 @@ describe('findGitRepos', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('finds all git repos in directory', async () => {
@@ -162,15 +176,18 @@ describe('findGitRepos', () => {
 });
 
 describe('getRemoteUrl', () => {
-  const testDir = '/tmp/repos-test-remote';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-remote');
     await mkdir(testDir, { recursive: true });
     await runGitCommand(['init'], testDir);
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns remote URL when set', async () => {
@@ -193,10 +210,14 @@ describe('getRemoteUrl', () => {
 });
 
 describe('cloneRepo', () => {
-  const testDir = '/tmp/repos-test-clone';
-  const sourceDir = '/tmp/repos-test-clone-source';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-clone');
+    sourceDir = join(root, 'repos-test-clone-source');
     await mkdir(testDir, { recursive: true });
     // Create a source repo to clone from
     await mkdir(sourceDir, { recursive: true });
@@ -207,8 +228,7 @@ describe('cloneRepo', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('clones a repository successfully', async () => {
@@ -235,10 +255,14 @@ describe('cloneRepo', () => {
 });
 
 describe('pullCurrentBranch', () => {
-  const testDir = '/tmp/repos-test-pull';
-  const remoteDir = '/tmp/repos-test-pull-remote';
+  let root: string;
+  let testDir: string;
+  let remoteDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-pull');
+    remoteDir = join(root, 'repos-test-pull-remote');
     // Create a "remote" repo
     await mkdir(remoteDir, { recursive: true });
     await runGitCommand(['init', '--bare'], remoteDir);
@@ -248,8 +272,7 @@ describe('pullCurrentBranch', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(remoteDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('pulls successfully when up to date', async () => {
@@ -278,14 +301,17 @@ describe('pullCurrentBranch', () => {
 });
 
 describe('isBareRepo', () => {
-  const testDir = '/tmp/repos-test-bare';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-bare');
     await mkdir(testDir, { recursive: true });
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns true for bare repository', async () => {
@@ -307,9 +333,12 @@ describe('isBareRepo', () => {
 });
 
 describe('getDefaultBranch', () => {
-  const testDir = '/tmp/repos-test-default-branch';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-default-branch');
     await mkdir(testDir, { recursive: true });
     await runGitCommand(['init'], testDir);
     await Bun.write(join(testDir, 'test.txt'), 'test');
@@ -318,7 +347,7 @@ describe('getDefaultBranch', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns default branch from local HEAD', async () => {
@@ -331,9 +360,12 @@ describe('getDefaultBranch', () => {
 });
 
 describe('hasUncommittedChanges', () => {
-  const testDir = '/tmp/repos-test-changes';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-changes');
     await mkdir(testDir, { recursive: true });
     await runGitCommand(['init'], testDir);
     await Bun.write(join(testDir, 'test.txt'), 'test');
@@ -342,7 +374,7 @@ describe('hasUncommittedChanges', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns false when working tree is clean', async () => {
@@ -371,10 +403,14 @@ describe('hasUncommittedChanges', () => {
 });
 
 describe('cloneBare', () => {
-  const testDir = '/tmp/repos-test-clone-bare';
-  const sourceDir = '/tmp/repos-test-clone-bare-source';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-clone-bare');
+    sourceDir = join(root, 'repos-test-clone-bare-source');
     await mkdir(testDir, { recursive: true });
     await mkdir(sourceDir, { recursive: true });
     await runGitCommand(['init'], sourceDir);
@@ -384,8 +420,7 @@ describe('cloneBare', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('clones a repository as bare', async () => {
@@ -408,14 +443,17 @@ describe('cloneBare', () => {
 });
 
 describe('listWorktrees', () => {
-  const testDir = '/tmp/repos-test-worktrees';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-worktrees');
     await mkdir(testDir, { recursive: true });
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('lists worktrees for a regular repo', async () => {
@@ -481,10 +519,14 @@ describe('listWorktrees', () => {
 });
 
 describe('createWorktree and removeWorktree', () => {
-  const testDir = '/tmp/repos-test-worktree-ops';
-  const sourceDir = '/tmp/repos-test-worktree-ops-source';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-worktree-ops');
+    sourceDir = join(root, 'repos-test-worktree-ops-source');
     await mkdir(testDir, { recursive: true });
     // Create source repo
     await mkdir(sourceDir, { recursive: true });
@@ -495,8 +537,7 @@ describe('createWorktree and removeWorktree', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('creates and removes a worktree', async () => {
@@ -684,10 +725,14 @@ describe('createWorktree and removeWorktree', () => {
 });
 
 describe('fetchOrigin', () => {
-  const testDir = '/tmp/repos-test-fetch';
-  const remoteDir = '/tmp/repos-test-fetch-remote';
+  let root: string;
+  let testDir: string;
+  let remoteDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-fetch');
+    remoteDir = join(root, 'repos-test-fetch-remote');
     // Create a "remote" repo
     await mkdir(remoteDir, { recursive: true });
     await runGitCommand(['init', '--bare'], remoteDir);
@@ -697,8 +742,7 @@ describe('fetchOrigin', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(remoteDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('fetches from origin successfully', async () => {
@@ -717,10 +761,14 @@ describe('fetchOrigin', () => {
 });
 
 describe('rebaseOnBranch', () => {
-  const testDir = '/tmp/repos-test-rebase';
-  const remoteDir = '/tmp/repos-test-rebase-remote';
+  let root: string;
+  let testDir: string;
+  let remoteDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-rebase');
+    remoteDir = join(root, 'repos-test-rebase-remote');
     // Create a "remote" repo
     await mkdir(remoteDir, { recursive: true });
     await runGitCommand(['init', '--bare'], remoteDir);
@@ -729,8 +777,7 @@ describe('rebaseOnBranch', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(remoteDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('rebases branch on target successfully', async () => {
@@ -767,9 +814,12 @@ describe('rebaseOnBranch', () => {
 });
 
 describe('localBranchExists', () => {
-  const testDir = '/tmp/repos-test-local-branch-exists';
+  let root: string;
+  let testDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-local-branch-exists');
     await mkdir(testDir, { recursive: true });
     await runGitCommand(['init'], testDir);
     await Bun.write(join(testDir, 'test.txt'), 'test');
@@ -778,7 +828,7 @@ describe('localBranchExists', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('returns true for existing branch', async () => {
@@ -792,10 +842,14 @@ describe('localBranchExists', () => {
 });
 
 describe('createWorktree with existing local branch', () => {
-  const testDir = '/tmp/repos-test-worktree-existing-branch';
-  const sourceDir = '/tmp/repos-test-worktree-existing-branch-source';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-worktree-existing-branch');
+    sourceDir = join(root, 'repos-test-worktree-existing-branch-source');
     await mkdir(testDir, { recursive: true });
     // Create source repo
     await mkdir(sourceDir, { recursive: true });
@@ -806,8 +860,7 @@ describe('createWorktree with existing local branch', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('creates worktree for branch that already exists locally', async () => {
@@ -843,10 +896,14 @@ describe('createWorktree with existing local branch', () => {
 });
 
 describe('createWorktreeFromBranch', () => {
-  const testDir = '/tmp/repos-test-worktree-from-branch';
-  const sourceDir = '/tmp/repos-test-source-from-branch';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-worktree-from-branch');
+    sourceDir = join(root, 'repos-test-source-from-branch');
     await mkdir(testDir, { recursive: true });
     await mkdir(sourceDir, { recursive: true });
 
@@ -858,8 +915,7 @@ describe('createWorktreeFromBranch', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('creates worktree based on parent branch', async () => {
@@ -934,10 +990,14 @@ describe('createWorktreeFromBranch', () => {
 });
 
 describe('rebaseOnRef', () => {
-  const testDir = '/tmp/repos-test-rebase-ref';
-  const sourceDir = '/tmp/repos-test-source-rebase-ref';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-rebase-ref');
+    sourceDir = join(root, 'repos-test-source-rebase-ref');
     await mkdir(testDir, { recursive: true });
     await mkdir(sourceDir, { recursive: true });
 
@@ -949,8 +1009,7 @@ describe('rebaseOnRef', () => {
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('rebases on local branch ref', async () => {
@@ -1057,11 +1116,15 @@ describe('rebaseOnRef', () => {
 });
 
 describe('rebaseContinue', () => {
-  const testDir = '/tmp/repos-test-rebase-continue';
-  const sourceDir = '/tmp/repos-test-source-rebase-continue';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
   let originalGitEditor: string | undefined;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-rebase-continue');
+    sourceDir = join(root, 'repos-test-source-rebase-continue');
     await mkdir(testDir, { recursive: true });
     await mkdir(sourceDir, { recursive: true });
 
@@ -1084,8 +1147,7 @@ describe('rebaseContinue', () => {
       process.env.GIT_EDITOR = originalGitEditor;
     }
 
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('succeeds after conflict resolution with GIT_EDITOR=true', async () => {

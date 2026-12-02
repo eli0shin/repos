@@ -19,21 +19,20 @@ import {
   readFakeHerdrState,
   type FakeHerdrWorkspace,
 } from './fake-herdr.ts';
+import { createTempDir } from './helpers.ts';
 import { mockProcessExit, type MockExit } from './utils.ts';
 
-const testDir = `/tmp/repos-test-herdr-adapter-${process.pid}`;
-const fakeDir = join(testDir, 'bin');
-const targetPath = join(testDir, 'repo-feature');
-const otherPath = join(testDir, 'repo-other');
-const unrelatedPath = join(testDir, 'repo-unrelated');
-const target = {
-  repoName: 'repo',
-  branch: 'feature/one',
-  worktreePath: targetPath,
-} satisfies ManagedWorkspaceTarget;
+let testDir: string;
+let fakeDir: string;
+let targetPath: string;
+let otherPath: string;
+let unrelatedPath: string;
+let target: ManagedWorkspaceTarget;
+const targetRepoName = 'repo';
+const targetBranch = 'feature/one';
 const collisionSafeTargetName = getCollisionSafeManagedWorkspaceName(
-  target.repoName,
-  target.branch
+  targetRepoName,
+  targetBranch
 );
 
 function workspace(
@@ -132,7 +131,16 @@ describe.serial('Herdr Workspace Manager adapter', () => {
   }
 
   beforeEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    testDir = await createTempDir();
+    fakeDir = join(testDir, 'bin');
+    targetPath = join(testDir, 'repo-feature');
+    otherPath = join(testDir, 'repo-other');
+    unrelatedPath = join(testDir, 'repo-unrelated');
+    target = {
+      repoName: targetRepoName,
+      branch: targetBranch,
+      worktreePath: targetPath,
+    };
     await mkdir(targetPath, { recursive: true });
     await mkdir(otherPath, { recursive: true });
     await mkdir(unrelatedPath, { recursive: true });

@@ -15,6 +15,7 @@ import { listCommand } from '../src/commands/list.ts';
 import { writeConfig } from '../src/config.ts';
 import * as github from '../src/github.ts';
 import type { ReposConfig } from '../src/types.ts';
+import { createTempDir } from './helpers.ts';
 
 // Helper to create a test repo with commits
 async function createTestRepo(dir: string): Promise<void> {
@@ -42,13 +43,18 @@ function captureStdout(): { output: string[]; restore: () => void } {
 }
 
 describe('repos cleanup command', () => {
-  const testDir = '/tmp/repos-test-cleanup-cmd';
-  const sourceDir = '/tmp/repos-test-cleanup-cmd-source';
-  const configPath = '/tmp/repos-test-cleanup-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let originalCwd: string;
   let getPullRequestStatusSpy: Mock<typeof github.getPullRequestStatus>;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-cleanup-cmd');
+    sourceDir = join(root, 'repos-test-cleanup-cmd-source');
+    configPath = join(root, 'repos-test-cleanup-cmd-config', 'config.json');
     originalCwd = process.cwd();
     getPullRequestStatusSpy = spyOn(
       github,
@@ -61,12 +67,7 @@ describe('repos cleanup command', () => {
   afterEach(async () => {
     process.chdir(originalCwd);
     getPullRequestStatusSpy.mockRestore();
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-cleanup-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('removes worktree when upstream is deleted', async () => {
@@ -271,7 +272,7 @@ describe('repos cleanup command', () => {
 
   test('works across multiple repos', async () => {
     // Create second source repo
-    const sourceDir2 = '/tmp/repos-test-cleanup-cmd-source2';
+    const sourceDir2 = join(root, 'repos-test-cleanup-cmd-source2');
     await createTestRepo(sourceDir2);
 
     // Clone both as bare
@@ -327,9 +328,6 @@ describe('repos cleanup command', () => {
     // Verify both worktrees were removed
     expect(await isGitRepo(worktreePath1)).toBe(false);
     expect(await isGitRepo(worktreePath2)).toBe(false);
-
-    // Cleanup second source
-    await rm(sourceDir2, { recursive: true, force: true });
   });
 
   test('does not remove worktree for unpushed branch with commits', async () => {
@@ -533,7 +531,7 @@ describe('repos cleanup command', () => {
 
   test('only cleans up current repo when run inside a tracked repo', async () => {
     // Create second source repo
-    const sourceDir2 = '/tmp/repos-test-cleanup-cmd-source2';
+    const sourceDir2 = join(root, 'repos-test-cleanup-cmd-source2');
     await createTestRepo(sourceDir2);
 
     // Clone both as bare
@@ -593,9 +591,6 @@ describe('repos cleanup command', () => {
     expect(await isGitRepo(worktreePath1)).toBe(false);
     // bare2's worktree should still exist
     expect(await isGitRepo(worktreePath2)).toBe(true);
-
-    // Cleanup second source
-    await rm(sourceDir2, { recursive: true, force: true });
   });
 
   test('repos list shows only active worktree after cleanup removes stale and merged', async () => {
@@ -658,7 +653,7 @@ describe('repos cleanup command', () => {
     await writeConfig(configPath, config);
 
     // Run repos list from outside any repo - all 3 should be listed
-    process.chdir('/tmp');
+    process.chdir(root);
     const captureBefore = captureStdout();
     await listCommand({ configPath });
     captureBefore.restore();
@@ -681,7 +676,7 @@ describe('repos cleanup command', () => {
     await cleanupCommand(ctx, { dryRun: false, workspace: false });
 
     // Run repos list again - only branch-b should remain
-    process.chdir('/tmp');
+    process.chdir(root);
     const captureAfter = captureStdout();
     await listCommand({ configPath });
     captureAfter.restore();
@@ -700,7 +695,7 @@ describe('repos cleanup command', () => {
 
   test('cleans up all repos when run outside any tracked repo', async () => {
     // Create second source repo
-    const sourceDir2 = '/tmp/repos-test-cleanup-cmd-source2';
+    const sourceDir2 = join(root, 'repos-test-cleanup-cmd-source2');
     await createTestRepo(sourceDir2);
 
     // Clone both as bare
@@ -749,8 +744,8 @@ describe('repos cleanup command', () => {
     expect(await isGitRepo(worktreePath1)).toBe(true);
     expect(await isGitRepo(worktreePath2)).toBe(true);
 
-    // Change to /tmp to simulate being outside any tracked repo
-    process.chdir('/tmp');
+    // Change to the temp root to simulate being outside any tracked repo
+    process.chdir(root);
 
     // Run cleanup
     const ctx = { configPath };
@@ -759,8 +754,5 @@ describe('repos cleanup command', () => {
     // Verify both worktrees were removed
     expect(await isGitRepo(worktreePath1)).toBe(false);
     expect(await isGitRepo(worktreePath2)).toBe(false);
-
-    // Cleanup second source
-    await rm(sourceDir2, { recursive: true, force: true });
   });
 });

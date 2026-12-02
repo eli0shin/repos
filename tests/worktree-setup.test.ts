@@ -15,6 +15,7 @@ import { writeConfig, readConfig } from '../src/config.ts';
 import { workCommand } from '../src/commands/work.ts';
 import { stackCommand } from '../src/commands/stack.ts';
 import type { ReposConfig } from '../src/types.ts';
+import { createTempDir } from './helpers.ts';
 import { mockProcessExit, type MockExit } from './utils.ts';
 import * as workspaceManager from '../src/workspace-manager/index.ts';
 
@@ -42,14 +43,19 @@ function captureOutput(stream: 'stdout' | 'stderr'): {
 }
 
 describe('worktree setup integration', () => {
-  const testDir = '/tmp/repos-test-worktree-setup';
-  const sourceDir = '/tmp/repos-test-worktree-setup-source';
-  const configPath = '/tmp/repos-test-worktree-setup-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let originalCwd: string;
   let mockExit: MockExit;
   let openWorkspaceSpy: Mock<typeof workspaceManager.openManagedWorkspace>;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-worktree-setup');
+    sourceDir = join(root, 'repos-test-worktree-setup-source');
+    configPath = join(root, 'repos-test-worktree-setup-config', 'config.json');
     originalCwd = process.cwd();
     mockExit = mockProcessExit();
     openWorkspaceSpy = spyOn(
@@ -64,12 +70,7 @@ describe('worktree setup integration', () => {
     process.chdir(originalCwd);
     mockExit.mockRestore();
     openWorkspaceSpy.mockRestore();
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-worktree-setup-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   async function setupRegularRepo(): Promise<{ repoDir: string }> {

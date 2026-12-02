@@ -2,6 +2,7 @@ import {
   afterAll,
   beforeAll,
   afterEach,
+  beforeEach,
   describe,
   expect,
   test,
@@ -18,7 +19,7 @@ import {
   readFakeHerdrState,
 } from './fake-herdr.ts';
 import { createFakeHerdrApp, readFakeHerdrAppState } from './fake-herdr-app.ts';
-import { createTestRepo as createSeedRepo, tmpRoot } from './helpers.ts';
+import { createTempDir, createTestRepo as createSeedRepo } from './helpers.ts';
 
 // Helper to run CLI and capture output
 async function runCli(
@@ -293,14 +294,20 @@ describe('CLI work command', () => {
 });
 
 describe('CLI index options', () => {
-  const testDir = join(tmpRoot, 'repos-test-cli-clean-index');
-  const sourceDir = join(tmpRoot, 'repos-test-cli-clean-index-source');
-  const configHome = join(tmpRoot, 'repos-test-cli-clean-index-config');
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configHome: string;
+
+  beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-cli-clean-index');
+    sourceDir = join(root, 'repos-test-cli-clean-index-source');
+    configHome = join(root, 'repos-test-cli-clean-index-config');
+  });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm(configHome, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
 
   async function createTestRepo(dir: string): Promise<void> {
@@ -370,13 +377,15 @@ describe('CLI index options', () => {
 });
 
 describe.serial('CLI Workspace Manager defaults', () => {
-  const testDir = join(tmpRoot, `repos-test-cli-defaults-${process.pid}`);
-  const fakeDir = join(testDir, 'bin');
-  const seedPath = join(testDir, 'seed');
-  const remotePath = join(testDir, 'remote.git');
-  const repoPath = join(testDir, 'repo');
-  const featurePath = join(testDir, 'repo-feature');
-  const configHome = join(testDir, 'config');
+  // The tests in this block run in order and build on each other's state, so
+  // they share one fresh directory for the block.
+  let testDir: string;
+  let fakeDir: string;
+  let seedPath: string;
+  let remotePath: string;
+  let repoPath: string;
+  let featurePath: string;
+  let configHome: string;
   let herdr: Record<string, string>;
   let herdrStatePath: string;
   let appStatePath: string;
@@ -406,7 +415,13 @@ describe.serial('CLI Workspace Manager defaults', () => {
   });
 
   beforeAll(async () => {
-    await rm(testDir, { recursive: true, force: true });
+    testDir = await createTempDir();
+    fakeDir = join(testDir, 'bin');
+    seedPath = join(testDir, 'seed');
+    remotePath = join(testDir, 'remote.git');
+    repoPath = join(testDir, 'repo');
+    featurePath = join(testDir, 'repo-feature');
+    configHome = join(testDir, 'config');
     await createSeedRepo(seedPath);
     await runGitCommand(['branch', '-M', 'main'], seedPath);
     await runGitCommand(['init', '--bare', remotePath], testDir);
