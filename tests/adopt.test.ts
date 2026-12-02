@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { runGitCommand, cloneBare } from '../src/git/index.ts';
 import { adoptCommand } from '../src/commands/adopt.ts';
 import { readConfig, writeConfig } from '../src/config.ts';
-import { arrayContaining } from './helpers.ts';
+import { arrayContaining, createTempDir } from './helpers.ts';
 
 // Helper to create a test repo with commits and remote
 async function createTestRepo(dir: string): Promise<void> {
@@ -22,12 +22,17 @@ async function addRemote(repoDir: string, url: string): Promise<void> {
 }
 
 describe('repos adopt with bare repos', () => {
-  const testDir = '/tmp/repos-test-adopt-bare';
-  const sourceDir = '/tmp/repos-test-adopt-bare-source';
-  const configPath = '/tmp/repos-test-adopt-bare-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-adopt-bare');
+    sourceDir = join(root, 'repos-test-adopt-bare-source');
+    configPath = join(root, 'repos-test-adopt-bare-config', 'config.json');
     originalCwd = process.cwd();
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
@@ -35,12 +40,7 @@ describe('repos adopt with bare repos', () => {
 
   afterEach(async () => {
     process.chdir(originalCwd);
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-adopt-bare-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('adopts bare repo from parent directory', async () => {

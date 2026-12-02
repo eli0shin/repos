@@ -7,6 +7,7 @@ import { stackCommand } from '../src/commands/stack.ts';
 import { squashCommand } from '../src/commands/squash.ts';
 import { writeConfig } from '../src/config.ts';
 import type { ReposConfig } from '../src/types.ts';
+import { createTempDir } from './helpers.ts';
 import { mockProcessExit, type MockExit } from './utils.ts';
 
 async function createTestRepo(dir: string): Promise<void> {
@@ -41,13 +42,18 @@ async function getCommitCount(dir: string, base: string): Promise<number> {
 }
 
 describe('repos squash command', () => {
-  const testDir = '/tmp/repos-test-squash-cmd';
-  const sourceDir = '/tmp/repos-test-squash-cmd-source';
-  const configPath = '/tmp/repos-test-squash-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let mockExit: MockExit;
   let originalCwd: string;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-squash-cmd');
+    sourceDir = join(root, 'repos-test-squash-cmd-source');
+    configPath = join(root, 'repos-test-squash-cmd-config', 'config.json');
     originalCwd = process.cwd();
     mockExit = mockProcessExit();
     await mkdir(testDir, { recursive: true });
@@ -57,12 +63,7 @@ describe('repos squash command', () => {
   afterEach(async () => {
     process.chdir(originalCwd);
     mockExit.mockRestore();
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-squash-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('squashes multiple commits with -m flag', async () => {

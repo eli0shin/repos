@@ -5,29 +5,29 @@ import { runGitCommand, isGitRepo, isBareRepo } from '../src/git/index.ts';
 import { cloneCommand } from '../src/commands/clone.ts';
 import { writeConfig } from '../src/config.ts';
 import type { ReposConfig } from '../src/types.ts';
-import { createTestRepo } from './helpers.ts';
+import { createTempDir, createTestRepo } from './helpers.ts';
 import { mockProcessExit, type MockExit } from './utils.ts';
 
 describe('repos clone command', () => {
-  const testDir = '/tmp/repos-test-clone-cmd';
-  const sourceDir = '/tmp/repos-test-clone-cmd-source';
-  const configPath = '/tmp/repos-test-clone-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir: string;
+  let configPath: string;
   let mockExit: MockExit;
 
   beforeEach(async () => {
     mockExit = mockProcessExit();
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-clone-cmd');
+    sourceDir = join(root, 'repos-test-clone-cmd-source');
+    configPath = join(root, 'repos-test-clone-cmd-config', 'config.json');
     await mkdir(testDir, { recursive: true });
     await createTestRepo(sourceDir);
   });
 
   afterEach(async () => {
     mockExit.mockRestore();
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir, { recursive: true, force: true });
-    await rm('/tmp/repos-test-clone-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('clones a regular repo from config', async () => {
@@ -73,7 +73,7 @@ describe('repos clone command', () => {
 
   test('exits with error for unknown repo name', async () => {
     await writeConfig(configPath, {
-      repos: [{ name: 'repo', url: sourceDir, path: '/tmp/whatever' }],
+      repos: [{ name: 'repo', url: sourceDir, path: join(root, 'whatever') }],
     });
 
     await expect(cloneCommand({ configPath }, 'nonexistent')).rejects.toThrow(

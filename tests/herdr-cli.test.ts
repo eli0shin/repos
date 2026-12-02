@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { writeConfig } from '../src/config.ts';
 import { cloneBare, cloneRepo, runGitCommand } from '../src/git/index.ts';
 import { getCollisionSafeManagedWorkspaceName } from '../src/workspace-manager/name.ts';
-import { createTestRepo, matchString, tmpRoot } from './helpers.ts';
+import { createTempDir, createTestRepo, matchString } from './helpers.ts';
 import {
   createFakeHerdr,
   readFakeHerdrState,
@@ -20,18 +20,32 @@ import {
 } from './fake-herdr.ts';
 
 const root = import.meta.dir.replace('/tests', '');
-const testDir = join(tmpRoot, `repos-test-herdr-cli-${process.pid}`);
-const seedPath = join(testDir, 'seed');
-const remotePath = join(testDir, 'remote.git');
-const repoPath = join(testDir, 'repo');
-const configHome = join(testDir, 'config');
-const configPath = join(configHome, 'repos', 'config.json');
-const fakeDir = `/tmp/repos-test-herdr-cli-bin-${process.pid}`;
-const parentPath = join(testDir, 'repo-parent');
-const childPath = join(testDir, 'repo-child');
+let tempRoot: string;
+let testDir: string;
+let seedPath: string;
+let remotePath: string;
+let repoPath: string;
+let configHome: string;
+let configPath: string;
+let fakeDir: string;
+let parentPath: string;
+let childPath: string;
 let statePath: string;
 let serverSocketPath: string;
 let serverReadyPath: string;
+
+async function createTestDirs(): Promise<void> {
+  tempRoot = await createTempDir();
+  testDir = join(tempRoot, 'repos-test-herdr-cli');
+  seedPath = join(testDir, 'seed');
+  remotePath = join(testDir, 'remote.git');
+  repoPath = join(testDir, 'repo');
+  configHome = join(testDir, 'config');
+  configPath = join(configHome, 'repos', 'config.json');
+  fakeDir = join(tempRoot, 'bin');
+  parentPath = join(testDir, 'repo-parent');
+  childPath = join(testDir, 'repo-child');
+}
 
 function linkedWorkspace(
   id: string,
@@ -95,8 +109,7 @@ async function runCli(
 
 describe.serial('Herdr CLI worktree workflow', () => {
   beforeAll(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(fakeDir, { recursive: true, force: true });
+    await createTestDirs();
     await createTestRepo(seedPath);
     await runGitCommand(['branch', '-M', 'main'], seedPath);
     await runGitCommand(['init', '--bare', remotePath], testDir);
@@ -119,8 +132,7 @@ describe.serial('Herdr CLI worktree workflow', () => {
   });
 
   afterAll(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(fakeDir, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true });
   });
 
   test('preserves opt-out behavior without opening a Managed Workspace', async () => {
@@ -362,14 +374,12 @@ describe.serial('Herdr CLI focused clean destinations', () => {
   }
 
   beforeEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(fakeDir, { recursive: true, force: true });
+    await createTestDirs();
     await setupRemote();
   });
 
   afterEach(async () => {
-    await rm(testDir, { recursive: true, force: true });
-    await rm(fakeDir, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true });
   });
 
   test('focuses the regular main checkout under its actual branch', async () => {

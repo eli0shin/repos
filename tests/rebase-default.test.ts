@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { continueCommand } from '../src/commands/continue.ts';
 import { rebaseCommand } from '../src/commands/rebase.ts';
 import { writeConfig } from '../src/config.ts';
 import { runGitCommand } from '../src/git/index.ts';
+import { createTempDir } from './helpers.ts';
 import { mockProcessExit } from './utils.ts';
 
 async function captureOutput(
@@ -92,8 +93,12 @@ async function cloneUpdater(remote: string, updater: string): Promise<void> {
 }
 
 describe('repos rebase default branch updates', () => {
-  const root = '/tmp/repos-test-rebase-default';
   const originalCwd = process.cwd();
+  let root: string;
+
+  beforeEach(async () => {
+    root = await createTempDir();
+  });
 
   afterEach(async () => {
     process.chdir(originalCwd);

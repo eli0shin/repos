@@ -13,14 +13,21 @@ import {
   type HerdrAdapterDependencies,
 } from '../../src/workspace-manager/herdr-adapter.ts';
 import { getCollisionSafeManagedWorkspaceName } from '../../src/workspace-manager/name.ts';
-import { anyNumber, anyString, createTestRepo, tmpRoot } from '../helpers.ts';
+import {
+  anyNumber,
+  anyString,
+  createTempDir,
+  createTestRepo,
+} from '../helpers.ts';
 
 const herdrBinary = Bun.which('herdr');
-const testDir = join(tmpRoot, `repos-test-herdr-real-${process.pid}`);
-const repoPath = join(testDir, 'repo');
-const barePath = join(testDir, 'bare.git');
-const bareMainPath = join(testDir, 'bare-main');
-const worktreePath = join(testDir, 'repo-feature');
+// The scenarios run in order against one Herdr session, so they share one
+// fresh directory for the block.
+let testDir: string;
+let repoPath: string;
+let barePath: string;
+let bareMainPath: string;
+let worktreePath: string;
 const sessionName = `repos-test-${process.pid}`;
 const originalWorkingDirectory = process.cwd();
 let dependencies: HerdrAdapterDependencies;
@@ -136,7 +143,11 @@ describe.serial('real Herdr integration', () => {
   beforeAll(async () => {
     if (!herdrBinary)
       throw new Error('Herdr is required for integration tests');
-    await rm(testDir, { recursive: true, force: true });
+    testDir = await createTempDir();
+    repoPath = join(testDir, 'repo');
+    barePath = join(testDir, 'bare.git');
+    bareMainPath = join(testDir, 'bare-main');
+    worktreePath = join(testDir, 'repo-feature');
     await createTestRepo(repoPath);
     await runGitCommand(['branch', '-M', 'main'], repoPath);
     await runGitCommand(['clone', '--bare', repoPath, barePath], testDir);

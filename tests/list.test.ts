@@ -14,6 +14,7 @@ import { listCommand } from '../src/commands/list.ts';
 import { writeConfig } from '../src/config.ts';
 import * as github from '../src/github.ts';
 import type { ReposConfig } from '../src/types.ts';
+import { createTempDir } from './helpers.ts';
 
 // Helper to create a test repo with commits
 async function createTestRepo(dir: string): Promise<void> {
@@ -41,16 +42,22 @@ function captureOutput(): { output: string[]; restore: () => void } {
 }
 
 describe('repos list command - auto-detect repo', () => {
-  const testDir = '/tmp/repos-test-list-cmd';
-  const sourceDir1 = '/tmp/repos-test-list-cmd-source1';
-  const sourceDir2 = '/tmp/repos-test-list-cmd-source2';
-  const configPath = '/tmp/repos-test-list-cmd-config/config.json';
+  let root: string;
+  let testDir: string;
+  let sourceDir1: string;
+  let sourceDir2: string;
+  let configPath: string;
   let originalCwd: string;
   let originalForceColor: string | undefined;
   let originalNoColor: string | undefined;
   let getPullRequestStatusSpy: Mock<typeof github.getPullRequestStatus>;
 
   beforeEach(async () => {
+    root = await createTempDir();
+    testDir = join(root, 'repos-test-list-cmd');
+    sourceDir1 = join(root, 'repos-test-list-cmd-source1');
+    sourceDir2 = join(root, 'repos-test-list-cmd-source2');
+    configPath = join(root, 'repos-test-list-cmd-config', 'config.json');
     originalCwd = process.cwd();
     originalForceColor = process.env.FORCE_COLOR;
     originalNoColor = process.env.NO_COLOR;
@@ -78,13 +85,7 @@ describe('repos list command - auto-detect repo', () => {
       process.env.NO_COLOR = originalNoColor;
     }
     getPullRequestStatusSpy.mockRestore();
-    await rm(testDir, { recursive: true, force: true });
-    await rm(sourceDir1, { recursive: true, force: true });
-    await rm(sourceDir2, { recursive: true, force: true });
-    await rm('/tmp/repos-test-list-cmd-config', {
-      recursive: true,
-      force: true,
-    });
+    await rm(root, { recursive: true, force: true });
   });
 
   test('shows only current repo when inside a tracked repo worktree', async () => {
@@ -149,7 +150,7 @@ describe('repos list command - auto-detect repo', () => {
     await writeConfig(configPath, config);
 
     // Run from outside both repos (testDir parent)
-    process.chdir('/tmp');
+    process.chdir(root);
     const capture = captureOutput();
     await listCommand({ configPath });
     capture.restore();
@@ -182,7 +183,7 @@ describe('repos list command - auto-detect repo', () => {
     } satisfies ReposConfig;
     await writeConfig(configPath, config);
 
-    process.chdir('/tmp');
+    process.chdir(root);
     const capture = captureOutput();
     await listCommand({ configPath });
     capture.restore();

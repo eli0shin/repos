@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach, afterEach, mock } from 'bun:test';
-import { mkdir, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { arch, platform } from 'node:os';
 import {
@@ -9,6 +9,7 @@ import {
   fetchLatestVersion,
   replaceBinary,
 } from '../src/update.ts';
+import { createTempDir } from './helpers.ts';
 
 describe('isPrerelease', () => {
   test('returns false for stable version', () => {
@@ -144,10 +145,10 @@ describe('fetchLatestVersion', () => {
 });
 
 describe('replaceBinary', () => {
-  const testDir = '/tmp/repos-update-test';
+  let testDir: string;
 
   beforeEach(async () => {
-    await mkdir(testDir, { recursive: true });
+    testDir = await createTempDir();
   });
 
   afterEach(async () => {

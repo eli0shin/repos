@@ -23,7 +23,7 @@ import {
   removeStackEntry,
 } from '../src/branch-stack/topology.ts';
 import type { ReposConfig, RepoEntry } from '../src/types.ts';
-import { createTestRepo, objectContaining } from './helpers.ts';
+import { createTempDir, createTestRepo, objectContaining } from './helpers.ts';
 import { runGitCommand } from '../src/git/index.ts';
 import { mockProcessExit, type MockExit } from './utils.ts';
 
@@ -112,16 +112,19 @@ describe('extractRepoName', () => {
 });
 
 describe('resolveRepoFromCwd', () => {
-  const testDir = '/tmp/repos-test-auto-adopt';
-  const configPath = join(testDir, 'config.json');
-  const repoDir = join(testDir, 'repo');
-  const nestedDir = join(repoDir, 'src', 'commands');
+  let testDir: string;
+  let configPath: string;
+  let repoDir: string;
+  let nestedDir: string;
   let originalCwd: string;
   let exit: MockExit | undefined;
 
   beforeEach(async () => {
     originalCwd = process.cwd();
-    await rm(testDir, { recursive: true, force: true });
+    testDir = await createTempDir();
+    configPath = join(testDir, 'config.json');
+    repoDir = join(testDir, 'repo');
+    nestedDir = join(repoDir, 'src', 'commands');
     await createTestRepo(repoDir);
     await mkdir(nestedDir, { recursive: true });
     await runGitCommand(
@@ -315,11 +318,12 @@ describe('config manipulation functions', () => {
 });
 
 describe('config file operations', () => {
-  const testDir = '/tmp/repos-test-config';
-  const testConfigPath = join(testDir, 'repos.json');
+  let testDir: string;
+  let testConfigPath: string;
 
   beforeEach(async () => {
-    await mkdir(testDir, { recursive: true });
+    testDir = await createTempDir();
+    testConfigPath = join(testDir, 'repos.json');
   });
 
   afterEach(async () => {

@@ -1,15 +1,16 @@
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
-import { mkdir, rm, writeFile, readFile } from 'node:fs/promises';
+import { rm, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createTempDir } from './helpers.ts';
 
 describe('repos init', () => {
-  const testHome = '/tmp/repos-test-init-home';
   const projectDir = join(import.meta.dir, '..');
+  let testHome: string;
   let originalHome: string | undefined;
 
   beforeEach(async () => {
     originalHome = process.env.HOME;
-    await mkdir(testHome, { recursive: true });
+    testHome = await createTempDir();
     process.env.HOME = testHome;
   });
 
