@@ -375,8 +375,13 @@ describe.serial('Herdr app CLI worktree workflow', () => {
 
   // A space opened by hand keeps the folder it started in, and the app names
   // it after the checkout its terminal works in.
-  const repoSpace = fakeSpace('sp9', 'repo', configHome, 't9');
-  const repoSpaceInWindow = { id: 'sp9', name: 'repo', folder: configHome };
+  let repoSpace: FakeHerdrAppSpace;
+  let repoSpaceInWindow: { id: string; name: string; folder: string };
+
+  beforeEach(() => {
+    repoSpace = fakeSpace('sp9', 'repo', configHome, 't9');
+    repoSpaceInWindow = { id: 'sp9', name: 'repo', folder: configHome };
+  });
 
   test('an indexed clean from another space keeps focus where it is', async () => {
     await setup({
