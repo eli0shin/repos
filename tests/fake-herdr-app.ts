@@ -1,6 +1,6 @@
 import { chmod, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { HerdrFrontend } from '../src/types.ts';
+import type { HerdrAppBinary } from '../src/types.ts';
 
 export type FakeHerdrAppSpace = {
   id: string;
@@ -113,12 +113,12 @@ if (command === 'pane.focus') {
 await reply({ error: 'unsupported: ' + command }, 1);
 `;
 
-// `herdr-frontend` serves the same CLI as `herdr-app`, so the fake plays
+// Horde (`horde`) serves the same CLI as `herdr-app`, so the fake plays
 // either one, each with its own state.
 export async function createFakeHerdrApp(
   directory: string,
   initial: Partial<FakeHerdrAppState> = {},
-  name: HerdrFrontend = 'herdr-app'
+  name: HerdrAppBinary = 'herdr-app'
 ): Promise<{ binary: string; statePath: string }> {
   await mkdir(directory, { recursive: true });
   const binary = join(directory, name);

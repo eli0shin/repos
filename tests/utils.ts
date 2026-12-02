@@ -12,12 +12,12 @@ export const HERDR_ENVIRONMENT_KEYS = [
   'HERDR_PANE_ID',
   'HERDR_BIN_PATH',
   // A herdr-core terminal of the Herdr app, and the window selection of
-  // Herdr app and herdr-frontend.
+  // Herdr app and Horde.
   'HC_TERMINAL_ID',
   'HC_TERMINAL_SOCKET',
   'HC_SCOPE',
   'HERDR_APP_HOME',
-  'HERDR_FRONTEND_HOME',
+  'HORDE_HOME',
 ] as const;
 
 export function isolateHerdrEnvironment(
