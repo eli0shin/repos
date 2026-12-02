@@ -1,5 +1,11 @@
 # repos
 
+## 3.4.0
+
+### Minor Changes
+
+- [#142](https://github.com/eli0shin/repos/pull/142) [`710c2ff`](https://github.com/eli0shin/repos/commit/710c2ff661fb49434ba1a3ed1cb0b33e688bab10) Thanks [@eli0shin](https://github.com/eli0shin)! - herdr-frontend is now Horde. The Herdr app provider reads the frontend setting from `${XDG_CONFIG_HOME:-~/.config}/horde/frontend` instead of `herdr-frontend/frontend`, and runs `horde` when the setting says `herdr-frontend`. The old path is no longer read, so move the file (or run `horde migrate`) to keep driving Horde.
+
 ## 3.3.0
 
 ### Minor Changes
