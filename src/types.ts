@@ -13,9 +13,12 @@ export type RepoEntry = {
 
 export type UpdateBehavior = 'auto' | 'notify' | 'off';
 export type WorkspaceManagerProvider = 'herdr' | 'herdr-app';
-// The app whose window the `herdr-app` provider drives. Both serve the same
-// `ls | do | status` CLI.
+// The app whose window the `herdr-app` provider drives, as the frontend
+// setting names it. Both serve the same `ls | do | status` CLI.
 export type HerdrFrontend = 'herdr-app' | 'herdr-frontend';
+// The command each app runs as. The setting still says `herdr-frontend` for
+// the app now named Horde.
+export type HerdrAppBinary = 'herdr-app' | 'horde';
 
 export type ReposConfigSettings = {
   updateBehavior?: UpdateBehavior;

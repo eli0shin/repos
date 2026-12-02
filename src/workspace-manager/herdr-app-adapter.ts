@@ -2,7 +2,11 @@ import { realpath } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { readHerdrFrontend } from '../config.ts';
 import { print, printError, printStatus } from '../output.ts';
-import type { OperationResult } from '../types.ts';
+import type {
+  HerdrAppBinary,
+  HerdrFrontend,
+  OperationResult,
+} from '../types.ts';
 import type {
   ClosureFocusIntent,
   ClosurePlanOptions,
@@ -15,7 +19,7 @@ import {
 } from './name.ts';
 
 // A Herdr app space. Its terminals run in herdr-core (`hc`); the CLI of the
-// app `${XDG_CONFIG_HOME:-~/.config}/herdr-frontend/frontend` selects, `herdr-app` or `herdr-frontend`,
+// app `${XDG_CONFIG_HOME:-~/.config}/horde/frontend` selects, `herdr-app` or Horde (`horde`),
 // drives the open window that arranges them.
 type HerdrAppSpace = {
   id: string;
@@ -43,16 +47,25 @@ export type HerdrAppAdapterDependencies = {
   environment?: NodeJS.ProcessEnv;
 };
 
-// `herdr-app` and `herdr-frontend` exit 2 with this message when no window is
-// open.
+// `herdr-app` and `horde` exit 2 with this message when no window is open.
 const WINDOW_NOT_OPEN = /no Herdr window/;
+
+// The setting still names Horde `herdr-frontend`; its command is `horde`.
+const HERDR_APP_BINARIES = {
+  'herdr-app': 'herdr-app',
+  'herdr-frontend': 'horde',
+} as const satisfies Record<HerdrFrontend, HerdrAppBinary>;
+
+function selectedBinary(environment: NodeJS.ProcessEnv): HerdrAppBinary {
+  return HERDR_APP_BINARIES[readHerdrFrontend(environment)];
+}
 
 function commandContext(
   dependencies: HerdrAppAdapterDependencies = {}
 ): HerdrAppContext {
   const sourceEnvironment = dependencies.environment ?? process.env;
   const requestedBinary =
-    dependencies.binary ?? readHerdrFrontend(sourceEnvironment);
+    dependencies.binary ?? selectedBinary(sourceEnvironment);
   const environment = Object.fromEntries(
     Object.entries(sourceEnvironment).filter(
       (entry): entry is [string, string] => entry[1] !== undefined
@@ -129,7 +142,7 @@ function terminalsOf(space: Record<string, unknown>): string[] {
 export function isHerdrAppTerminal(environment: NodeJS.ProcessEnv): boolean {
   const terminal = environment.HC_TERMINAL_ID;
   if (!terminal) return false;
-  const binary = Bun.which(readHerdrFrontend(environment), {
+  const binary = Bun.which(selectedBinary(environment), {
     PATH: environment.PATH,
   });
   if (!binary) return false;
