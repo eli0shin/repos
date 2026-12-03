@@ -412,12 +412,17 @@ function includesTarget(
   );
 }
 
+// Without herdr-core, closing warns and closes nothing, so Git worktree
+// removal still proceeds.
 async function listSpacesForClosure(
   context: Context,
   options: ClosurePlanOptions
-): Promise<Space[]> {
+): Promise<{ spaces: Space[]; reachable: boolean }> {
   try {
-    return await withCore(context.core, listSpaces);
+    return {
+      spaces: await withCore(context.core, listSpaces),
+      reachable: true,
+    };
   } catch (error) {
     if (!(error instanceof CoreError) || error.kind !== 'unavailable') {
       failOn(error);
@@ -427,7 +432,7 @@ async function listSpacesForClosure(
         `Warning: herdr-core is not reachable, so no Horde spaces were closed (${error.message})`
       );
     }
-    return [];
+    return { spaces: [], reachable: false };
   }
 }
 
@@ -438,7 +443,7 @@ export async function planHordeClosure(
   dependencies: HordeAdapterDependencies = {}
 ): Promise<ManagedWorkspaceClosurePlan> {
   const context = commandContext(dependencies);
-  const spaces = await listSpacesForClosure(context, options);
+  const { spaces, reachable } = await listSpacesForClosure(context, options);
 
   const closures: PlannedClosure[] = [];
   for (const target of targets) {
@@ -506,6 +511,7 @@ export async function planHordeClosure(
       );
       const moveFocus =
         focus.kind === 'destination' && (!focus.onlyWhenLeaving || leaving);
+      if (!reachable || (ordered.length === 0 && !moveFocus)) return;
 
       try {
         await withCore(context.core, async (core) => {

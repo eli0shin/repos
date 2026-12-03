@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { rm } from 'node:fs/promises';
+import { rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeConfig } from '../src/config.ts';
 import { cloneRepo, runGitCommand } from '../src/git/index.ts';
@@ -590,12 +590,15 @@ describe.serial('Horde worktree workflow', () => {
 
   test('without herdr-core, opening fails clearly and cleaning still removes the worktree', async () => {
     await setup({ unreachable: true });
+    const unreachable =
+      'hc connect ended before answering doc.get: hc: cannot reach the herdr-core server';
+    const warning = `Warning: herdr-core is not reachable, so no Horde spaces were closed (${unreachable})\n`;
     expect(await runCli(['work', '--no-focus', 'parent', 'repo'])).toEqual({
       stdout: '',
       stderr:
         'Creating worktree for "parent"...\n' +
         'Created worktree "repo-parent"\n' +
-        'Error: Cannot reach herdr-core (hc connect ended before answering doc.get: hc: cannot reach the herdr-core server)\n',
+        `Error: Cannot reach herdr-core (${unreachable})\n`,
       exitCode: 1,
     });
 
@@ -604,8 +607,45 @@ describe.serial('Horde worktree workflow', () => {
     ).toEqual({
       stdout: `${repoPath}\n`,
       stderr:
-        'Warning: herdr-core is not reachable, so no Horde spaces were closed (hc connect ended before answering doc.get: hc: cannot reach the herdr-core server)\n' +
+        warning +
         'Removing worktree for "parent"...\nRemoved worktree "repo-parent"\n',
+      exitCode: 0,
+    });
+    expect(await Bun.file(join(parentPath, 'test.txt')).exists()).toBe(false);
+
+    // A focused clean doesn't try to show the main worktree's space either.
+    // No workspace flags outside Horde: only the worktree.
+    await runCli(['work', 'other', 'repo']);
+    const otherPath = join(testDir, 'repo-other');
+    expect(await runCli(['clean', '-t', 'other', 'repo'], otherPath)).toEqual({
+      stdout: '',
+      stderr:
+        warning +
+        'Removing worktree for "other"...\nRemoved worktree "repo-other"\n',
+      exitCode: 0,
+    });
+    expect(await Bun.file(join(otherPath, 'test.txt')).exists()).toBe(false);
+  });
+
+  test('without hc on PATH, cleaning warns and still prints where to go', async () => {
+    await setup();
+    await runCli(['work', '--no-focus', 'parent', 'repo']);
+    const gitOnly = join(testDir, 'git-only');
+    await Bun.write(join(gitOnly, '.keep'), '');
+    const git = Bun.which('git');
+    if (!git) throw new Error('git is not on PATH');
+    await symlink(git, join(gitOnly, 'git'));
+    await symlink(process.execPath, join(gitOnly, 'bun'));
+
+    expect(
+      await runCli(['clean', '--no-focus', 'parent', 'repo'], parentPath, {
+        PATH: gitOnly,
+      })
+    ).toEqual({
+      stdout: `${repoPath}\n`,
+      stderr: matchString(
+        /^Warning: herdr-core is not reachable, so no Horde spaces were closed \(cannot run "hc connect": [^\n]+\)\nRemoving worktree for "parent"\.\.\.\nRemoved worktree "repo-parent"\n$/
+      ),
       exitCode: 0,
     });
     expect(await Bun.file(join(parentPath, 'test.txt')).exists()).toBe(false);
