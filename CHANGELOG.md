@@ -1,5 +1,11 @@
 # repos
 
+## 4.0.0
+
+### Major Changes
+
+- [#145](https://github.com/eli0shin/repos/pull/145) [`c4f4c6a`](https://github.com/eli0shin/repos/commit/c4f4c6a47a21f9617c84150317167fd667245ce4) Thanks [@eli0shin](https://github.com/eli0shin)! - Horde over herdr-core is now the only Workspace Manager. Legacy Herdr, the Herdr app, and the `horde/frontend` selection file are no longer supported, and the `workspaceManager` setting is ignored. Repos opens, renames, and closes spaces in herdr-core's layout document through `hc`, so they work with Horde closed, and only showing a space goes through `horde`; when Horde isn't running, repos prints a status line instead of failing.
+
 ## 3.4.0
 
 ### Minor Changes
