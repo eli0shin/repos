@@ -124,14 +124,10 @@ export async function cleanCommand(
     };
 
     if (options.focus === false) {
-      workspaceClosure = await planManagedWorkspaceClosure(
-        [target],
-        {
-          kind: 'preserve',
-          destination: { path: outputPath },
-        },
-        { provider: config.config?.workspaceManager }
-      );
+      workspaceClosure = await planManagedWorkspaceClosure([target], {
+        kind: 'preserve',
+        destination: { path: outputPath },
+      });
     } else {
       const defaultBranchResult = await getDefaultBranch(repo.path);
       if (!defaultBranchResult.success) {
@@ -147,21 +143,17 @@ export async function cleanCommand(
       const destinationWorktree = [defaultWorktree, mainWorktree].find(
         (candidate) => candidate && candidate.path !== worktree.path
       );
-      workspaceClosure = await planManagedWorkspaceClosure(
-        [target],
-        {
-          kind: 'destination',
-          target: {
-            repoName: repo.name,
-            branch: destinationWorktree?.branch || defaultBranch,
-            worktreePath: destinationWorktree?.path ?? repo.path,
-          },
-          // An index names a worktree from `repos list`, usually not the
-          // one this command runs in.
-          onlyWhenLeaving: options.index !== undefined,
+      workspaceClosure = await planManagedWorkspaceClosure([target], {
+        kind: 'destination',
+        target: {
+          repoName: repo.name,
+          branch: destinationWorktree?.branch || defaultBranch,
+          worktreePath: destinationWorktree?.path ?? repo.path,
         },
-        { provider: config.config?.workspaceManager }
-      );
+        // An index names a worktree from `repos list`, usually not the
+        // one this command runs in.
+        onlyWhenLeaving: options.index !== undefined,
+      });
     }
   }
 

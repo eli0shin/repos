@@ -17,5 +17,5 @@ A terminal environment that owns persistent work contexts for repository worktre
 _Avoid_: Multiplexer
 
 **Managed Workspace**:
-A persistent terminal work context associated with one repository worktree.
+A persistent terminal work context associated with one repository worktree: a Horde space, kept in herdr-core's layout document.
 _Avoid_: Session

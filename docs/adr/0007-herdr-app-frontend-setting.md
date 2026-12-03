@@ -1,5 +1,7 @@
 # Drive herdr-frontend when the frontend setting selects it
 
+Superseded by [ADR 0011](./0011-herdr-core-and-horde-only.md): Horde over herdr-core is the only Workspace Manager.
+
 Superseded in part by [ADR 0009](./0009-frontend-setting-in-herdr-frontend-config.md): the setting is `herdr-frontend/frontend`, in herdr-frontend's config directory.
 
 herdr-frontend serves Herdr app's `ls | do | status` CLI with the same arguments, JSON and exit codes, and keeps its `no Herdr window at` message. Eli's Herdr tools share one setting, the plain text file `herdr/frontend` in herdr-core's config directory (`${XDG_CONFIG_HOME:-$HOME/.config}`, with an empty `XDG_CONFIG_HOME` counted as unset), holding `herdr-app` or `herdr-frontend`. Each tool reads it and calls the selected app itself; there is no shim.

@@ -403,34 +403,16 @@ describe('config file operations', () => {
       });
     });
 
-    test('accepts Herdr, the Herdr app, and an absent Workspace Manager setting', async () => {
-      for (const workspaceManager of [
-        undefined,
-        'herdr',
-        'herdr-app',
-      ] as const) {
+    test('ignores the retired Workspace Manager setting, whatever its value', async () => {
+      for (const workspaceManager of ['herdr', 'herdr-app', 'tmux']) {
         const config = {
           repos: [],
-          config: workspaceManager === undefined ? {} : { workspaceManager },
-        } satisfies ReposConfig;
+          config: { updateBehavior: 'off' as const, workspaceManager },
+        };
         await Bun.write(testConfigPath, JSON.stringify(config));
         expect(await readConfig(testConfigPath)).toEqual({
           success: true,
           data: config,
-        });
-      }
-    });
-
-    test('rejects an unsupported Workspace Manager setting, including tmux', async () => {
-      for (const workspaceManager of ['tmux', 'zellij']) {
-        await Bun.write(
-          testConfigPath,
-          JSON.stringify({ repos: [], config: { workspaceManager } })
-        );
-
-        expect(await readConfig(testConfigPath)).toEqual({
-          success: false,
-          error: 'Invalid config file format',
         });
       }
     });

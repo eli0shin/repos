@@ -207,10 +207,7 @@ export async function cleanupCommand(
           };
         }),
       },
-      {
-        mode: options.dryRun ? 'preview' : 'execute',
-        provider: config.config?.workspaceManager,
-      }
+      { mode: options.dryRun ? 'preview' : 'execute' }
     );
   }
 

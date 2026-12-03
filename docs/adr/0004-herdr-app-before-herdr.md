@@ -1,5 +1,7 @@
 # Select the Herdr app before Herdr
 
+Superseded by [ADR 0011](./0011-herdr-core-and-horde-only.md): Horde over herdr-core is the only Workspace Manager.
+
 Superseded in part by [ADR 0008](./0008-never-fall-back-to-herdr.md): the precedence ends with the Herdr app, not Herdr.
 
 A Herdr app terminal now takes precedence over `HERDR_ENV=1`. The precedence is a Herdr app terminal, then `HERDR_ENV=1`, then `workspaceManager`, then Herdr.

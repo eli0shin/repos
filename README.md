@@ -6,7 +6,7 @@ A portable git repository manager.
 
 - **Multi-machine development** - Track your repos in a config file and clone them anywhere
 - **Parallel feature work** - Use git worktrees to work on multiple branches simultaneously
-- **Persistent work contexts** - Open worktrees as Herdr or Herdr app Managed Workspaces
+- **Persistent work contexts** - Open worktrees as Horde spaces through herdr-core
 - **Batch operations** - Pull all repos at once, clean up stale worktrees across projects
 
 It simplifies worktree workflows by automatically setting up branch tracking, providing easy rebasing against the default branch, and supporting repo-local worktree setup via `.repos/worktree.json`.
@@ -42,6 +42,6 @@ curl -fsSL https://raw.githubusercontent.com/eli0shin/repos/main/install.sh | ba
 | `work <branch>`                               | Create worktree and cd into it (shell function)      |
 | `work-clean [args...]`                        | Remove worktree and cd to logical parent destination |
 
-The Herdr app is the default Workspace Manager. Repos uses legacy Herdr only inside a Herdr pane (`HERDR_ENV=1`) or when `config.workspaceManager` is `"herdr"`, and never starts a Herdr server implicitly. The `--tmux`, `--no-tmux`, and `--no-focus` flags keep their historical names and control the selected provider.
+The Workspace Manager is Horde over herdr-core (`hc`): repos finds, creates, renames, and closes spaces in herdr-core's layout document and asks the `horde` CLI only to show one. The `--tmux`, `--no-tmux`, and `--no-focus` flags keep their historical names and control it.
 
-See [USERGUIDE.md](./USERGUIDE.md) for complete documentation, including Workspace Manager selection and repo-local worktree setup examples.
+See [USERGUIDE.md](./USERGUIDE.md) for complete documentation, including the Workspace Manager and repo-local worktree setup examples.
