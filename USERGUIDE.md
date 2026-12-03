@@ -474,7 +474,7 @@ Slashes in branch names are converted to dashes:
 
 **Workspace Manager options:**
 
-- `--tmux` creates or reuses the worktree's Managed Workspace and focuses it. The flag keeps its historical name and controls the selected Workspace Manager.
+- `--tmux` creates or reuses the worktree's Managed Workspace and focuses it. The flag keeps its historical name and controls the Workspace Manager.
 - `--no-tmux` disables Workspace Manager behavior.
 - `--no-focus` creates or reuses the Managed Workspace without focusing or attaching, including when run outside a managed environment. It prints the worktree path to stdout and cannot be combined with `--no-tmux`.
 
@@ -867,7 +867,7 @@ repos cleanup --dry-run # Preview without removing
 **Options:**
 
 - `--dry-run` - Show what would be removed without actually removing
-- `--tmux` - Close matching Managed Workspaces for removed worktrees. The flag keeps its historical name and controls the selected Workspace Manager.
+- `--tmux` - Close matching Managed Workspaces for removed worktrees. The flag keeps its historical name and controls the Workspace Manager.
 - `--no-tmux` - Leave Managed Workspaces open.
 
 Automatic cleanup closes all matching stale-worktree workspaces, the current one last, and lets the app select any remaining focused workspace. Dry-run reports the exact workspace labels without opening, focusing, attaching, or closing them.
@@ -970,8 +970,7 @@ If `XDG_CONFIG_HOME` is set, uses `$XDG_CONFIG_HOME/repos/config.json` instead.
   ],
   "config": {
     "updateBehavior": "auto",
-    "updateCheckIntervalHours": 24,
-    "workspaceManager": "herdr"
+    "updateCheckIntervalHours": 24
   }
 }
 ```
@@ -987,25 +986,29 @@ If `XDG_CONFIG_HOME` is set, uses `$XDG_CONFIG_HOME/repos/config.json` instead.
 
 ### Global Settings
 
-| Setting                    | Type   | Default     | Description                                               |
-| -------------------------- | ------ | ----------- | --------------------------------------------------------- |
-| `updateBehavior`           | string | `auto`      | `auto`: auto-install, `notify`: warn only, `off`: disable |
-| `updateCheckIntervalHours` | number | `24`        | Hours between update checks                               |
-| `workspaceManager`         | string | `herdr-app` | Workspace Manager: `herdr` or `herdr-app`                 |
+| Setting                    | Type   | Default | Description                                               |
+| -------------------------- | ------ | ------- | --------------------------------------------------------- |
+| `updateBehavior`           | string | `auto`  | `auto`: auto-install, `notify`: warn only, `off`: disable |
+| `updateCheckIntervalHours` | number | `24`    | Hours between update checks                               |
 
-### Workspace Manager selection
+The retired `workspaceManager` setting is ignored.
 
-The current managed environment takes precedence over `workspaceManager`: the Herdr app is selected inside one of its terminals (`HC_TERMINAL_ID` is set and the open Herdr window on this computer shows that terminal), then Herdr when `HERDR_ENV=1`. The Herdr app comes first because its terminals inherit `HERDR_ENV` when Herdr launched herdr-core. Outside these environments, the global setting selects the provider. If the setting is absent, repos selects the Herdr app; it never falls back to Herdr, whose server would outlive the command with the caller's environment.
+### Workspace Manager
 
-The Herdr provider starts the Herdr server only when `workspaceManager` is `"herdr"` and repos runs outside a Herdr pane. It removes orchestration variables such as `PI_ORCHESTRATION_SESSION_ID` and `OPENCODE_ORCHESTRATION_SESSION_ID` from the server's environment. Inside a pane whose server is not running, repos fails instead of starting one.
+The Workspace Manager is Horde, with its terminals in herdr-core (`hc`). Repos needs `hc` and, to show spaces, `horde` on `PATH`. It supports nothing else: legacy Herdr (`HERDR_ENV`), tmux, and the Herdr app are gone.
 
-Provider selection does not activate workspace management. It is automatic only inside Herdr or the Herdr app. Outside them, use `--tmux` or `--no-focus` to enable the selected provider. Use `--no-tmux` to disable it. These flags keep their historical names and apply to every provider.
+Workspace management is automatic inside Horde: `HC_TERMINAL_ID` is set and this machine's layout shows that terminal. Terminals no space shows, such as hidden workers or terminals on another machine, are outside it. Elsewhere, use `--tmux` or `--no-focus` to enable it, and `--no-tmux` to disable it. These flags keep their historical names.
 
-Repos creates and removes all Git worktrees. A Workspace Manager only opens, focuses, reuses, and closes the associated Managed Workspace. Managed Workspaces use the canonical `repo@branch` label; slashes in branch names become dashes. If that normalized Herdr label already belongs to a different worktree, repos adds a stable hash suffix to keep the labels distinct.
+Repos creates and removes all Git worktrees. The Workspace Manager only opens, focuses, reuses, and closes the associated Managed Workspace, a space whose folder is the worktree. Managed Workspaces use the canonical `repo@branch` name; slashes in branch names become dashes. If that name already belongs to a different worktree, repos adds a stable hash suffix to keep the names distinct.
 
-The Herdr app provider manages spaces in the open Herdr window through the `herdr-app` CLI. A space belongs to the worktree it was opened in. A space opened by hand keeps the folder it started in, and the app names it after the checkout its first terminal works in, so repos also reuses a space whose name is the worktree's folder name (often the repo's name for the main worktree) and leaves that name alone. With `--no-focus`, the app adds the space without showing it or moving focus; this needs Herdr app 0.1.16 or newer. From outside the app, a focused command also brings the window forward. Repos does not open the window. When repos selects the Herdr app and its window is closed, commands that open a space fail until it is open, and closing commands warn and close nothing. Only spaces on this computer are managed.
+Spaces live in herdr-core's `herdr-app` layout document, which Horde mirrors live, so repos opens, renames, and closes them whether or not Horde is running:
 
-The Herdr app provider drives either Herdr app or Horde (formerly herdr-frontend), which serve the same CLI. The plain text file `$XDG_CONFIG_HOME/horde/frontend` (`~/.config/horde/frontend` when `XDG_CONFIG_HOME` is unset or empty) selects the app: `herdr-frontend` runs `horde`, and anything else, including a missing or unreadable file, runs `herdr-app`. Repos does not read the old `herdr-frontend/frontend` file. The selected app's window also decides whether a terminal is one of its terminals.
+- Opening starts this machine's login shell in the worktree with `hc run --bg`, labeled with a new space and tab, and adds the space to the layout. It never moves focus.
+- A space opened by hand keeps the folder it started in, and an unnamed space is called after the checkout its first terminal works in. When no space has the worktree's folder, repos also reuses a space whose first terminal works in the worktree, or one named after the worktree's folder, and leaves its name alone.
+- Closing ends the space's terminals and then removes it. When repos runs in the space it closes, its own terminal is taken out of the space first and ends last.
+- Writes are compare-and-set against the version read and retried when another client wrote first, and fields repos doesn't know survive.
+
+Only showing a space goes through Horde's CLI (`horde do space.select`). From outside Horde, a focused command also brings the window forward. When Horde isn't running, repos prints a status line and carries on. When herdr-core can't be reached, commands that open a space fail, and closing commands warn and close nothing while Git worktree removal still proceeds.
 
 ### Stacks
 

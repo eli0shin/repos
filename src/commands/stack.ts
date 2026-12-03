@@ -151,10 +151,7 @@ export async function stackCommand(
   if (options?.workspace) {
     await openManagedWorkspace(
       { repoName: repo.name, branch: newBranch, worktreePath },
-      {
-        focus: options.focus !== false,
-        provider: config.config?.workspaceManager,
-      }
+      { focus: options.focus !== false }
     );
   }
   if (!options?.workspace || options.focus === false) {

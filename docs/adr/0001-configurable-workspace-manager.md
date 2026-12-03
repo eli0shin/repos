@@ -1,5 +1,7 @@
 # Use a configurable Workspace Manager behind the tmux flags
 
+Superseded by [ADR 0011](./0011-herdr-core-and-horde-only.md): Horde over herdr-core is the only Workspace Manager.
+
 Superseded in part by [ADR 0003](./0003-remove-tmux.md): repos no longer supports tmux, and Herdr is the default.
 
 Repos will support tmux and Herdr as Workspace Managers. The global `workspaceManager` setting selects the provider, while the current tmux or Herdr environment takes precedence. An absent setting selects tmux.
