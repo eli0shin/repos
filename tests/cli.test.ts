@@ -434,7 +434,6 @@ describe.serial('CLI Workspace Manager defaults', () => {
     ({ statePath } = await createFakeHerdrCore(fakeDir, {
       layout: { spaces: [fakeSpace('sp0', 'home', testDir, 't-home')] },
       terminals: { 't-home': liveTerminal(testDir, 'sp0') },
-      horde: { running: false },
     }));
   });
 

@@ -2,12 +2,11 @@ import { spyOn, type Mock } from 'bun:test';
 
 export type MockExit = Mock<(code?: number) => never>;
 
-// A herdr-core terminal's markers, and the window Horde's CLI talks to.
+// A herdr-core terminal's markers.
 export const HORDE_ENVIRONMENT_KEYS = [
   'HC_TERMINAL_ID',
   'HC_TERMINAL_SOCKET',
   'HC_SCOPE',
-  'HORDE_HOME',
 ] as const;
 
 export function isolateHordeEnvironment(

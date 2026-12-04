@@ -202,7 +202,7 @@ export async function cleanupCommand(
           );
           return {
             repoName: repoContext.repo.name,
-            branch: repoContext.defaultBranch,
+            branch: safeWorktree?.branch || repoContext.defaultBranch,
             worktreePath: safeWorktree?.path ?? repoContext.repo.path,
           };
         }),
