@@ -286,6 +286,24 @@ describe.serial('Horde worktree workflow', () => {
     });
     expect(first).not.toEqual(second);
 
+    // From another terminal in the space itself, focus stays on that pane.
+    await updateFakeHerdrCoreState(statePath, (state) => {
+      const layout = state.layout;
+      if (!isRecord(layout) || !Array.isArray(layout.spaces)) return;
+      const space: unknown = layout.spaces[1];
+      if (!isRecord(space) || !Array.isArray(space.tabs)) return;
+      const split = fakeSpace('sp-split', '', parentPath, 't-split').tabs;
+      space.tabs = [...space.tabs, ...(Array.isArray(split) ? split : [])];
+      state.terminals['t-split'] = liveTerminal(parentPath, parent.id);
+      state.calls = [];
+    });
+    expect(
+      await runCli(['work', 'parent', 'repo'], root, {
+        HC_TERMINAL_ID: 't-split',
+      })
+    ).toEqual(showing);
+    expect((await readFakeHerdrCoreState(statePath)).calls).toEqual([]);
+
     expect(await runCli(['stack', '--no-focus', 'child'], parentPath)).toEqual({
       stdout: `${childPath}\n`,
       stderr:
@@ -294,7 +312,7 @@ describe.serial('Horde worktree workflow', () => {
     });
     expect(await spaces()).toEqual([
       homeSpace,
-      parent,
+      { ...parent, terminals: ['t1', 't-split'] },
       {
         id: matchString(SPACE_ID),
         name: 'repo@child',

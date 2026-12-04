@@ -289,8 +289,8 @@ function noLiveTerminal(name: string): void {
 }
 
 // Asks a window showing the caller's terminal to show an existing space, by
-// labeling the space's first live terminal. Refused, it is a warning: the
-// space exists either way.
+// labeling the space's first live terminal. A caller already in the space is
+// left on its own pane. Refused, it is a warning: the space exists either way.
 async function showExistingSpace(
   core: HerdrCore,
   space: Space,
@@ -299,6 +299,10 @@ async function showExistingSpace(
   const name = space.display;
   if (!callerTerminal) {
     notShownFromHere(name);
+    return;
+  }
+  if (space.terminals.includes(callerTerminal)) {
+    printStatus(`Showing existing Horde space "${name}"`);
     return;
   }
   const terminal = await firstLiveTerminal(core, space);

@@ -870,7 +870,7 @@ repos cleanup --dry-run # Preview without removing
 - `--tmux` - Close matching Managed Workspaces for removed worktrees. The flag keeps its historical name and controls the Workspace Manager.
 - `--no-tmux` - Leave Managed Workspaces open.
 
-Automatic cleanup closes all matching stale-worktree workspaces, the current one last, and lets the app select any remaining focused workspace. Dry-run reports the exact workspace labels without opening, focusing, attaching, or closing them.
+Automatic cleanup closes all matching stale-worktree workspaces, the current one last. When it closes the space it runs in, the window showing that space goes to the main worktree's space, which cleanup opens first if needed. Dry-run reports the exact workspace labels without opening, focusing, attaching, or closing them.
 
 **A worktree is cleaned up if:**
 
