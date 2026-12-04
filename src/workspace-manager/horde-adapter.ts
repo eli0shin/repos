@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { basename, resolve, sep } from 'node:path';
 import { print, printError, printStatus } from '../output.ts';
@@ -18,7 +19,6 @@ import {
   type Environment,
   type HerdrCore,
 } from './herdr-core.ts';
-import { raiseWindow, selectSpace, type HordeSettings } from './horde.ts';
 import type {
   ClosureFocusIntent,
   ClosurePlanOptions,
@@ -31,8 +31,9 @@ import {
 } from './name.ts';
 
 // A Managed Workspace is a space in herdr-core's layout document, which Horde
-// shows. Repos finds, creates, renames and closes spaces in the document and
-// asks Horde's CLI only to show one.
+// shows. Repos finds, creates, renames and closes spaces in the document, and
+// moves focus through terminal labels: only a Horde window whose shown tab
+// holds the caller's terminal acts on them, on whatever device it runs.
 type Space = {
   id: string;
   name: string;
@@ -44,7 +45,6 @@ type Space = {
 
 type Context = {
   core: CoreSettings;
-  horde: HordeSettings;
   currentTerminal?: string;
 };
 
@@ -69,11 +69,11 @@ function definedEnvironment(source: NodeJS.ProcessEnv): Environment {
 function commandContext(dependencies: HordeAdapterDependencies = {}): Context {
   const source = dependencies.environment ?? process.env;
   const environment = definedEnvironment(source);
-  const which = (command: string): string =>
-    Bun.which(command, { PATH: source.PATH }) ?? command;
   return {
-    core: { binary: which('hc'), environment },
-    horde: { binary: which('horde'), environment },
+    core: {
+      binary: Bun.which('hc', { PATH: source.PATH }) ?? 'hc',
+      environment,
+    },
     currentTerminal: source.HC_TERMINAL_ID || undefined,
   };
 }
@@ -221,6 +221,31 @@ async function matchSpaceNamedAfterFolder(
   return null;
 }
 
+// The space's first terminal that still runs: the one a label can point a
+// window at.
+async function firstLiveTerminal(
+  core: HerdrCore,
+  space: Space
+): Promise<string | null> {
+  for (const terminal of space.terminals) {
+    try {
+      const got = await core.call('terminal.get', { terminal });
+      if (isRecord(got) && got.state === 'live') return terminal;
+    } catch (error) {
+      if (!(error instanceof CoreError) || error.kind === 'unavailable') {
+        throw error;
+      }
+    }
+  }
+  return null;
+}
+
+// A `herdr.focus_from` value on a terminal already placed: the caller's
+// terminal and a fresh nonce, so asking again is still a change.
+function focusRequest(callerTerminal: string): string {
+  return `${callerTerminal}#${randomBytes(16).toString('hex')}`;
+}
+
 async function renameSpace(
   core: HerdrCore,
   spaceId: string,
@@ -233,30 +258,84 @@ async function renameSpace(
 }
 
 // Starts the space's shell labeled with new ids, then puts it into the
-// layout, so the space exists whether or not a window is open.
+// layout, so the space exists whether or not a window is open. With
+// `focusFrom`, a window showing that terminal shows the new space.
 async function createSpace(
   core: HerdrCore,
   context: Context,
   name: string,
-  folder: string
+  folder: string,
+  focusFrom: string | undefined
 ): Promise<Space> {
   const space = { id: freshId('sp'), tab: freshId('tb'), name, folder };
   const terminal = await startShell(context.core, folder, {
     'herdr.space': space.id,
     'herdr.tab': space.tab,
     'herdr.seen': '0',
+    ...(focusFrom ? { 'herdr.focus_from': focusFrom } : {}),
   });
   await editLayout(core, (value) => placeInNewSpace(value, terminal, space));
   return { id: space.id, name, folder, terminals: [terminal], display: name };
 }
 
+function notShownFromHere(name: string): void {
+  printStatus(
+    `This terminal is not in a Horde space, so space "${name}" is not shown`
+  );
+}
+
+function noLiveTerminal(name: string): void {
+  printStatus(`Horde space "${name}" has no live terminal, so it is not shown`);
+}
+
+// Asks a window showing the caller's terminal to show an existing space, by
+// labeling the space's first live terminal. Refused, it is a warning: the
+// space exists either way.
+async function showExistingSpace(
+  core: HerdrCore,
+  space: Space,
+  callerTerminal: string | undefined
+): Promise<void> {
+  const name = space.display;
+  if (!callerTerminal) {
+    notShownFromHere(name);
+    return;
+  }
+  const terminal = await firstLiveTerminal(core, space);
+  if (!terminal) {
+    noLiveTerminal(name);
+    return;
+  }
+  try {
+    await core.call('terminal.label', {
+      terminal,
+      labels: { 'herdr.focus_from': focusRequest(callerTerminal) },
+    });
+    printStatus(`Showing existing Horde space "${name}"`);
+  } catch (error) {
+    if (!(error instanceof CoreError) || error.kind === 'unavailable') {
+      throw error;
+    }
+    printError(
+      `Warning: could not show Horde space "${name}": ${error.message}`
+    );
+  }
+}
+
+// Finds or creates the target's space. With `focus`, a window showing the
+// caller's terminal shows it; a caller in no space this machine's layout
+// shows gets a status line instead.
 async function ensureSpace(
   core: HerdrCore,
   context: Context,
   target: ManagedWorkspaceTarget,
-  excluded = new Set<string>()
-): Promise<{ space: Space; existed: boolean; spaces: Space[] }> {
+  options: { focus: boolean; excluded?: Set<string> }
+): Promise<{ space: Space; existed: boolean }> {
+  const excluded = options.excluded ?? new Set<string>();
   const spaces = await listSpaces(core);
+  const callerTerminal = spaceShowing(spaces, context.currentTerminal)
+    ? context.currentTerminal
+    : undefined;
   const canonicalName = getManagedWorkspaceName(target.repoName, target.branch);
   const collisionSafeName = getCollisionSafeManagedWorkspaceName(
     target.repoName,
@@ -276,11 +355,9 @@ async function ensureSpace(
 
   if (matched) {
     if (matched.name !== name) await renameSpace(core, matched.id, name);
-    return {
-      space: { ...matched, name, display: name },
-      existed: true,
-      spaces,
-    };
+    const space = { ...matched, name, display: name };
+    if (options.focus) await showExistingSpace(core, space, callerTerminal);
+    return { space, existed: true };
   }
 
   // Reused under the name it has, which keeps following its checkout.
@@ -291,37 +368,22 @@ async function ensureSpace(
     excluded
   );
   if (namedAfterFolder) {
-    return { space: namedAfterFolder, existed: true, spaces };
-  }
-
-  const created = await createSpace(core, context, name, target.worktreePath);
-  printStatus(`Opened Horde space "${name}"`);
-  return { space: created, existed: false, spaces };
-}
-
-// Shows the space in Horde's window. Horde not running, or refusing, is a
-// status line: the space exists either way.
-async function showSpace(
-  context: Context,
-  space: Space,
-  options: { existed: boolean; raise: boolean }
-): Promise<void> {
-  const name = space.display;
-  if (options.existed) printStatus(`Showing existing Horde space "${name}"`);
-  const selected = await selectSpace(context.horde, space.id);
-  if (!selected.shown) {
-    if (selected.reason === 'not-running') {
-      printStatus(`Horde is not running, so space "${name}" is not shown`);
-    } else {
-      printError(
-        `Warning: could not show Horde space "${name}": ${selected.error}`
-      );
+    if (options.focus) {
+      await showExistingSpace(core, namedAfterFolder, callerTerminal);
     }
-    return;
+    return { space: namedAfterFolder, existed: true };
   }
-  if (options.raise && !(await raiseWindow(context.horde))) {
-    printError('Warning: could not bring the Horde window forward');
-  }
+
+  const created = await createSpace(
+    core,
+    context,
+    name,
+    target.worktreePath,
+    options.focus ? callerTerminal : undefined
+  );
+  printStatus(`Opened Horde space "${name}"`);
+  if (options.focus && !callerTerminal) notShownFromHere(name);
+  return { space: created, existed: false };
 }
 
 export async function openWithHorde(
@@ -331,18 +393,9 @@ export async function openWithHorde(
 ): Promise<void> {
   const context = commandContext(dependencies);
   try {
-    const managed = await withCore(context.core, (core) =>
-      ensureSpace(core, context, target)
+    await withCore(context.core, (core) =>
+      ensureSpace(core, context, target, { focus })
     );
-    if (!focus) return;
-    // From outside the window, bring it forward.
-    const inside = Boolean(
-      spaceShowing(managed.spaces, context.currentTerminal)
-    );
-    await showSpace(context, managed.space, {
-      existed: managed.existed,
-      raise: !inside,
-    });
   } catch (error) {
     failOn(error);
   }
@@ -350,11 +403,14 @@ export async function openWithHorde(
 
 // Kills the space's terminals, then removes it: a live terminal labeled with
 // the space would be adopted back. The current terminal is unlabeled instead
-// and killed last, since that ends this command.
+// and killed last, since that ends this command. Labeled `herdr.close_to` in
+// the same call, it sends a window showing it to that terminal once the
+// space goes.
 async function closeSpace(
   core: HerdrCore,
   spaceId: string,
   currentTerminal: string | undefined,
+  closeTo: string | undefined,
   closed: () => void
 ): Promise<void> {
   const space = findSpace((await readLayout(core)).value, spaceId);
@@ -385,7 +441,11 @@ async function closeSpace(
   if (own) {
     await core.call('terminal.label', {
       terminal: own,
-      labels: { 'herdr.space': '', 'herdr.tab': '' },
+      labels: {
+        'herdr.space': '',
+        'herdr.tab': '',
+        ...(closeTo ? { 'herdr.close_to': closeTo } : {}),
+      },
     });
   }
   await editLayout(core, (value) => {
@@ -506,25 +566,48 @@ export async function planHordeClosure(
             : focus.candidates[0]?.worktreePath;
       if (workingDirectory) process.chdir(workingDirectory);
 
-      const leaving = executing.some(
+      const leaving = executing.find(
         (closure) => closure.spaceId === currentSpaceId
       );
-      const moveFocus =
-        focus.kind === 'destination' && (!focus.onlyWhenLeaving || leaving);
-      if (!reachable || (ordered.length === 0 && !moveFocus)) return;
+      // Where a window showing this command's terminal goes when its space
+      // closes: the main worktree's space of the repo it belongs to.
+      const returnTarget = !leaving
+        ? undefined
+        : focus.kind === 'destination'
+          ? focus.target
+          : focus.kind === 'automatic'
+            ? focus.candidates.find((candidate) =>
+                leaving.targets.some(
+                  (target) => target.repoName === candidate.repoName
+                )
+              )
+            : undefined;
+      // Staying in a space that remains, a focused clean still shows the
+      // destination.
+      const showDestination =
+        focus.kind === 'destination' && !focus.onlyWhenLeaving && !leaving;
+      if (!reachable || (ordered.length === 0 && !showDestination)) return;
 
       try {
         await withCore(context.core, async (core) => {
-          if (focus.kind === 'destination' && moveFocus) {
-            const destination = await ensureSpace(
-              core,
-              context,
-              focus.target,
-              new Set(executing.map((closure) => closure.spaceId))
-            );
-            await showSpace(context, destination.space, {
-              existed: destination.existed,
-              raise: !current,
+          const excluded = new Set(executing.map((closure) => closure.spaceId));
+          let closeTo: string | undefined;
+          if (returnTarget) {
+            const destination = await ensureSpace(core, context, returnTarget, {
+              focus: false,
+              excluded,
+            });
+            const name = destination.space.display;
+            closeTo =
+              (await firstLiveTerminal(core, destination.space)) ?? undefined;
+            if (!closeTo) noLiveTerminal(name);
+            else if (destination.existed) {
+              printStatus(`Showing existing Horde space "${name}"`);
+            }
+          } else if (focus.kind === 'destination' && showDestination) {
+            await ensureSpace(core, context, focus.target, {
+              focus: true,
+              excluded,
             });
           }
 
@@ -534,6 +617,7 @@ export async function planHordeClosure(
                 core,
                 closure.spaceId,
                 context.currentTerminal,
+                closeTo,
                 () => {
                   if (focus.kind === 'automatic') {
                     print(`Closed Horde space "${closure.name}"`);

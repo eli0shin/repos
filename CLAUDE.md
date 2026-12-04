@@ -23,7 +23,7 @@ bun run format                # Check formatting
 - `src/config.ts` - Config file read/write operations
 - `src/git.ts` - Git command wrappers (clone, pull, worktree operations)
 - `src/output.ts` - stdout/stderr output utilities
-- `src/workspace-manager/` - Workspace Manager seam: spaces in herdr-core's layout document (`hc connect` client), focus through the `horde` CLI
+- `src/workspace-manager/` - Workspace Manager seam: spaces in herdr-core's layout document (`hc connect` client), focus through `herdr.focus_from` and `herdr.close_to` terminal labels
 - `src/types.ts` - Core types (`RepoEntry`, `ReposConfig`, `OperationResult<T>`)
 - `src/commands/` - Individual command implementations
 - `src/auto-update.ts`, `src/update-state.ts`, `src/updater-worker.ts` - Background auto-update system

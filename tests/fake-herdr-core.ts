@@ -1,8 +1,8 @@
 import { chmod, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-// Fakes of herdr-core's `hc` (`connect` and `run`) and Horde's `horde` CLI
-// that share one state file, so Horde knows the spaces the layout holds.
+// A fake of herdr-core's `hc` (`connect` and `run`) that keeps its state in
+// one file the tests read.
 
 export type FakeTerminal = {
   cwd: string;
@@ -20,16 +20,8 @@ export type FakeHerdrCoreState = {
   unreachable: boolean;
   // Written just before the next doc.set, as another client would.
   interference: unknown;
-  horde: {
-    running: boolean;
-    selected: string | null;
-    raised: number;
-    // space.select answers "no such space" this many times first, as before
-    // Horde has read a new layout.
-    misses: number;
-  };
   // Every command and API method, in order: `run` with its argv,
-  // `doc.set`, `terminal.kill t1`, `terminal.label t1 k=v`, `horde …`.
+  // `doc.set`, `terminal.kill t1`, `terminal.label t1 k=v`.
   calls: string[];
 };
 
@@ -121,45 +113,9 @@ for await (const line of console) {
 }
 `;
 
-const FAKE_HORDE_SOURCE = String.raw`
-const args = process.argv.slice(2);
-const state = await Bun.file(statePath).json();
-state.calls.push(['horde', ...args].join(' '));
-const save = () => Bun.write(statePath, JSON.stringify(state));
-if (!state.horde.running) {
-  await save();
-  console.error('horde: no Herdr window at /fake/horde.sock: No such file or directory (os error 2)');
-  process.exit(2);
-}
-if (args.length === 0) {
-  state.horde.raised += 1;
-  await save();
-  process.exit(0);
-}
-if (args[0] === 'do' && args[1] === 'space.select') {
-  const { id } = JSON.parse(args[2]);
-  const known = (state.layout?.spaces ?? []).some((space) => space.id === id);
-  if (!known || state.horde.misses > 0) {
-    state.horde.misses = Math.max(0, state.horde.misses - 1);
-    await save();
-    console.log(JSON.stringify({ error: 'no such space' }));
-    process.exit(1);
-  }
-  state.horde.selected = id;
-  await save();
-  console.log(JSON.stringify({ ok: true }));
-  process.exit(0);
-}
-await save();
-console.log(JSON.stringify({ error: 'unknown command' }));
-process.exit(1);
-`;
-
 export async function createFakeHerdrCore(
   directory: string,
-  initial: Partial<Omit<FakeHerdrCoreState, 'horde'>> & {
-    horde?: Partial<FakeHerdrCoreState['horde']>;
-  } = {}
+  initial: Partial<FakeHerdrCoreState> = {}
 ): Promise<{ statePath: string }> {
   await mkdir(directory, { recursive: true });
   const statePath = join(directory, 'herdr-core-state.json');
@@ -170,27 +126,15 @@ export async function createFakeHerdrCore(
     nextTerminal: initial.nextTerminal ?? 1,
     unreachable: initial.unreachable ?? false,
     interference: initial.interference ?? null,
-    horde: {
-      running: true,
-      selected: null,
-      raised: 0,
-      misses: 0,
-      ...initial.horde,
-    },
     calls: initial.calls ?? [],
   } satisfies FakeHerdrCoreState;
-  for (const [name, source] of [
-    ['hc', FAKE_HC_SOURCE],
-    ['horde', FAKE_HORDE_SOURCE],
-  ] as const) {
-    const binary = join(directory, name);
-    await Bun.write(
-      binary,
-      `#!${process.execPath}\nconst statePath = ${JSON.stringify(statePath)};` +
-        source
-    );
-    await chmod(binary, 0o755);
-  }
+  const binary = join(directory, 'hc');
+  await Bun.write(
+    binary,
+    `#!${process.execPath}\nconst statePath = ${JSON.stringify(statePath)};` +
+      FAKE_HC_SOURCE
+  );
+  await chmod(binary, 0o755);
   await Bun.write(statePath, JSON.stringify(state));
   return { statePath };
 }
@@ -204,7 +148,6 @@ function isFakeHerdrCoreState(value: unknown): value is FakeHerdrCoreState {
     isRecord(value) &&
     typeof value.version === 'number' &&
     isRecord(value.terminals) &&
-    isRecord(value.horde) &&
     Array.isArray(value.calls)
   );
 }

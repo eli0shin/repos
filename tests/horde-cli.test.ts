@@ -11,7 +11,6 @@ import {
   liveTerminal,
   readFakeHerdrCoreState,
   updateFakeHerdrCoreState,
-  type FakeHerdrCoreState,
 } from './fake-herdr-core.ts';
 import { createTempDir, createTestRepo, matchString } from './helpers.ts';
 
@@ -19,6 +18,9 @@ const root = import.meta.dir.replace('/tests', '');
 const SPACE_ID = /^sp[0-9a-f]{32}$/;
 const TAB_ID = /^tb[0-9a-f]{32}$/;
 const PANE_ID = /^p[0-9a-f]{32}$/;
+// A focus request on a placed terminal: the caller's terminal and a nonce.
+const focusFrom = (terminal: string): RegExp =>
+  new RegExp(`^${terminal}#[0-9a-f]{32}$`);
 
 let tempRoot: string;
 let testDir: string;
@@ -138,23 +140,21 @@ function summarize(layout: unknown): SpaceSummary[] {
   }));
 }
 
-async function world(): Promise<{
-  spaces: SpaceSummary[];
-  horde: FakeHerdrCoreState['horde'];
-}> {
-  const state = await readFakeHerdrCoreState(statePath);
-  return { spaces: summarize(state.layout), horde: state.horde };
+async function spaces(): Promise<SpaceSummary[]> {
+  return summarize((await readFakeHerdrCoreState(statePath)).layout);
 }
 
 async function spaceNamed(name: string): Promise<SpaceSummary> {
-  const space = (await world()).spaces.find(
-    (candidate) => candidate.name === name
-  );
+  const space = (await spaces()).find((candidate) => candidate.name === name);
   if (!space) throw new Error(`no space ${name}`);
   return space;
 }
 
-const notShown = { running: true, selected: null, raised: 0, misses: 0 };
+async function clearCalls(): Promise<void> {
+  await updateFakeHerdrCoreState(statePath, (state) => {
+    state.calls = [];
+  });
+}
 
 describe('inside the Workspace Manager', () => {
   test('needs a terminal this machine’s layout shows', async () => {
@@ -180,7 +180,7 @@ describe('inside the Workspace Manager', () => {
 });
 
 describe.serial('Horde worktree workflow', () => {
-  test('work and stack open spaces in the layout without moving focus, and show them on request', async () => {
+  test('work and stack open spaces in the layout without moving focus, and ask the window on this terminal to show them', async () => {
     await setup();
     expect(await runCli(['work', '--no-focus', 'parent', 'repo'])).toEqual({
       stdout: `${parentPath}\n`,
@@ -199,7 +199,6 @@ describe.serial('Horde worktree workflow', () => {
       layout: state.layout,
       terminal: state.terminals.t1,
       calls: state.calls,
-      horde: state.horde,
     }).toEqual({
       layout: {
         spaces: [
@@ -241,20 +240,51 @@ describe.serial('Horde worktree workflow', () => {
         `run --bg --json --no-parent --keep --cwd ${parentPath} --label herdr.space=${parent.id} --label herdr.tab=${String(state.terminals.t1.labels['herdr.tab'])} --label herdr.seen=0`,
         'doc.set',
       ],
-      horde: notShown,
     });
 
+    // A terminal no space shows has no window to move.
+    await clearCalls();
     expect(await runCli(['work', '-t', 'parent', 'repo'])).toEqual({
+      stdout: '',
+      stderr:
+        'This terminal is not in a Horde space, so space "repo@parent" is not shown\n',
+      exitCode: 0,
+    });
+    expect((await readFakeHerdrCoreState(statePath)).calls).toEqual([]);
+
+    // From a shown terminal, the space's first terminal asks the window
+    // showing this one to move to it, with a new nonce each time.
+    const fromHome = { HC_TERMINAL_ID: 't-home' };
+    const showing = {
       stdout: '',
       stderr: 'Showing existing Horde space "repo@parent"\n',
       exitCode: 0,
+    };
+    expect(await runCli(['work', 'parent', 'repo'], root, fromHome)).toEqual(
+      showing
+    );
+    expect(await runCli(['work', 'parent', 'repo'], root, fromHome)).toEqual(
+      showing
+    );
+    const shown = await readFakeHerdrCoreState(statePath);
+    const [first, second] = shown.calls;
+    expect({ calls: shown.calls, labels: shown.terminals.t1.labels }).toEqual({
+      calls: [
+        matchString(
+          /^terminal\.label t1 herdr\.focus_from=t-home#[0-9a-f]{32}$/
+        ),
+        matchString(
+          /^terminal\.label t1 herdr\.focus_from=t-home#[0-9a-f]{32}$/
+        ),
+      ],
+      labels: {
+        'herdr.space': parent.id,
+        'herdr.tab': matchString(TAB_ID),
+        'herdr.seen': '0',
+        'herdr.focus_from': matchString(focusFrom('t-home')),
+      },
     });
-    // From outside the window, it comes forward.
-    expect((await world()).horde).toEqual({
-      ...notShown,
-      selected: parent.id,
-      raised: 1,
-    });
+    expect(first).not.toEqual(second);
 
     expect(await runCli(['stack', '--no-focus', 'child'], parentPath)).toEqual({
       stdout: `${childPath}\n`,
@@ -262,23 +292,71 @@ describe.serial('Horde worktree workflow', () => {
         'Creating stacked branch "child" from "parent"...\nCreated stacked worktree "repo-child"\nOpened Horde space "repo@child"\n',
       exitCode: 0,
     });
-    expect(await world()).toEqual({
-      spaces: [
-        homeSpace,
-        parent,
-        {
-          id: matchString(SPACE_ID),
-          name: 'repo@child',
-          folder: childPath,
-          terminals: ['t2'],
-        },
-      ],
-      horde: { ...notShown, selected: parent.id, raised: 1 },
+    expect(await spaces()).toEqual([
+      homeSpace,
+      parent,
+      {
+        id: matchString(SPACE_ID),
+        name: 'repo@child',
+        folder: childPath,
+        terminals: ['t2'],
+      },
+    ]);
+  });
+
+  test('showing an existing space skips its finished terminals', async () => {
+    const space = fakeSpace('sp1', 'repo@parent', parentPath, 't-gone');
+    const tabs = Array.isArray(space.tabs) ? space.tabs : [];
+    const second = fakeSpace('sp1-split', '', parentPath, 't-live').tabs;
+    space.tabs = [...tabs, ...(Array.isArray(second) ? second : [])];
+    await setup();
+    await runCli(['work', '--no-focus', 'parent', 'repo']);
+    await updateFakeHerdrCoreState(statePath, (state) => {
+      state.layout = {
+        spaces: [fakeSpace('sp0', 'home', testDir, 't-home'), space],
+      };
+      state.terminals['t-gone'] = {
+        ...liveTerminal(parentPath, 'sp1'),
+        state: 'finished',
+      };
+      state.terminals['t-live'] = liveTerminal(parentPath, 'sp1');
+      state.calls = [];
     });
+
+    expect(
+      await runCli(['work', 'parent', 'repo'], root, {
+        HC_TERMINAL_ID: 't-home',
+      })
+    ).toEqual({
+      stdout: '',
+      stderr: 'Showing existing Horde space "repo@parent"\n',
+      exitCode: 0,
+    });
+    expect((await readFakeHerdrCoreState(statePath)).calls).toEqual([
+      matchString(
+        /^terminal\.label t-live herdr\.focus_from=t-home#[0-9a-f]{32}$/
+      ),
+    ]);
+
+    await updateFakeHerdrCoreState(statePath, (state) => {
+      state.terminals['t-live'].state = 'finished';
+      state.calls = [];
+    });
+    expect(
+      await runCli(['work', 'parent', 'repo'], root, {
+        HC_TERMINAL_ID: 't-home',
+      })
+    ).toEqual({
+      stdout: '',
+      stderr:
+        'Horde space "repo@parent" has no live terminal, so it is not shown\n',
+      exitCode: 0,
+    });
+    expect((await readFakeHerdrCoreState(statePath)).calls).toEqual([]);
   });
 
   test('inside Horde, work shows a new space by default; a terminal no space shows stays unmanaged', async () => {
-    await setup({ horde: { misses: 1 } });
+    await setup();
     const featurePath = join(testDir, 'repo-feature');
     expect(
       await runCli(['work', 'feature', 'repo'], root, {
@@ -291,8 +369,12 @@ describe.serial('Horde worktree workflow', () => {
       exitCode: 0,
     });
     const feature = await spaceNamed('repo@feature');
-    // Horde had not read the new layout yet the first time.
-    expect(await world()).toEqual({
+    // Its shell names the terminal whose window is to show the new space.
+    const state = await readFakeHerdrCoreState(statePath);
+    expect({
+      spaces: await spaces(),
+      labels: state.terminals.t1.labels,
+    }).toEqual({
       spaces: [
         homeSpace,
         {
@@ -302,7 +384,12 @@ describe.serial('Horde worktree workflow', () => {
           terminals: ['t1'],
         },
       ],
-      horde: { ...notShown, selected: feature.id },
+      labels: {
+        'herdr.space': feature.id,
+        'herdr.tab': matchString(TAB_ID),
+        'herdr.seen': '0',
+        'herdr.focus_from': 't-home',
+      },
     });
 
     const otherPath = join(testDir, 'repo-other');
@@ -314,7 +401,7 @@ describe.serial('Horde worktree workflow', () => {
         'Creating worktree for "other"...\nCreated worktree "repo-other"\n',
       exitCode: 0,
     });
-    expect((await world()).spaces).toHaveLength(2);
+    expect(await spaces()).toHaveLength(2);
   });
 
   test('a write that loses to another client is redone on the fresh layout, keeping fields repos does not know', async () => {
@@ -352,7 +439,7 @@ describe.serial('Horde worktree workflow', () => {
     });
   });
 
-  test('clean keeps the active space with --no-focus, and otherwise shows the destination, then closes it last', async () => {
+  test('clean keeps the active space with --no-focus, and otherwise closes it last, sending its window to the destination', async () => {
     await setup();
     await runCli(['work', '--no-focus', 'parent', 'repo']);
     const parent = await spaceNamed('repo@parent');
@@ -402,7 +489,7 @@ describe.serial('Horde worktree workflow', () => {
     const main = await spaceNamed('repo@main');
     const state = await readFakeHerdrCoreState(statePath);
     expect({
-      ...(await world()),
+      spaces: await spaces(),
       calls: state.calls,
       own: state.terminals.t1,
     }).toEqual({
@@ -415,30 +502,55 @@ describe.serial('Horde worktree workflow', () => {
           terminals: ['t2'],
         },
       ],
-      // Inside the window, it is not raised.
-      horde: { ...notShown, selected: main.id },
       calls: [
-        matchString(/^run --bg .* --cwd \S+\/repo --label herdr\.space=/),
+        // The new space doesn't take focus: the window leaves when the
+        // cleaned space closes.
+        `run --bg --json --no-parent --keep --cwd ${repoPath} --label herdr.space=${main.id} --label herdr.tab=${String(state.terminals.t2.labels['herdr.tab'])} --label herdr.seen=0`,
         'doc.set',
-        `horde do space.select {"id":"${main.id}"}`,
         'terminal.kill t-agent',
         // The command's own terminal is taken out of the space so no window
-        // adopts it back, and ends last.
-        'terminal.label t1 herdr.space= herdr.tab=',
+        // adopts it back, names where its window goes, and ends last.
+        'terminal.label t1 herdr.space= herdr.tab= herdr.close_to=t2',
         'doc.set',
         'terminal.kill t1',
       ],
       own: {
         cwd: parentPath,
-        labels: { 'herdr.seen': '0' },
+        labels: { 'herdr.seen': '0', 'herdr.close_to': 't2' },
         state: 'finished',
       },
     });
   });
 
-  test('an indexed clean from another space keeps focus where it is', async () => {
+  test('a clean from another space shows the destination there, unless it names an index', async () => {
     await setup();
     await runCli(['work', '--no-focus', 'parent', 'repo']);
+    await runCli(['work', '--no-focus', 'other', 'repo']);
+    await clearCalls();
+
+    expect(
+      await runCli(['clean', 'other', 'repo'], repoPath, {
+        HC_TERMINAL_ID: 't-home',
+      })
+    ).toEqual({
+      stdout: '',
+      stderr:
+        'Removing worktree for "other"...\nRemoved worktree "repo-other"\nOpened Horde space "repo@main"\n',
+      exitCode: 0,
+    });
+    const main = await spaceNamed('repo@main');
+    const parent = await spaceNamed('repo@parent');
+    const opened = await readFakeHerdrCoreState(statePath);
+    expect({ spaces: await spaces(), calls: opened.calls }).toEqual({
+      spaces: [homeSpace, parent, { ...main, terminals: ['t3'] }],
+      calls: [
+        `run --bg --json --no-parent --keep --cwd ${repoPath} --label herdr.space=${main.id} --label herdr.tab=${String(opened.terminals.t3.labels['herdr.tab'])} --label herdr.seen=0 --label herdr.focus_from=t-home`,
+        'doc.set',
+        'terminal.kill t2',
+        'doc.set',
+      ],
+    });
+    await clearCalls();
 
     expect(
       await runCli(['clean', '-i', '1', 'repo'], repoPath, {
@@ -451,7 +563,13 @@ describe.serial('Horde worktree workflow', () => {
       exitCode: 0,
     });
     expect(await Bun.file(join(parentPath, 'test.txt')).exists()).toBe(false);
-    expect(await world()).toEqual({ spaces: [homeSpace], horde: notShown });
+    expect({
+      spaces: await spaces(),
+      calls: (await readFakeHerdrCoreState(statePath)).calls,
+    }).toEqual({
+      spaces: [homeSpace, await spaceNamed('repo@main')],
+      calls: ['terminal.kill t1', 'doc.set'],
+    });
   });
 
   test('leaving the cleaned space shows the unnamed space whose first terminal works in the main worktree', async () => {
@@ -480,12 +598,15 @@ describe.serial('Horde worktree workflow', () => {
         'Removing worktree for "parent"...\nRemoved worktree "repo-parent"\nShowing existing Horde space "repo"\n',
       exitCode: 0,
     });
-    expect(await world()).toEqual({
+    expect({
+      spaces: await spaces(),
+      own: (await readFakeHerdrCoreState(statePath)).terminals.t1.labels,
+    }).toEqual({
       spaces: [
         homeSpace,
         { id: 'sp9', name: '', folder: testDir, terminals: ['t9'] },
       ],
-      horde: { ...notShown, selected: 'sp9' },
+      own: { 'herdr.seen': '0', 'herdr.close_to': 't9' },
     });
   });
 
@@ -501,7 +622,7 @@ describe.serial('Horde worktree workflow', () => {
       stderr: '',
       exitCode: 0,
     });
-    expect((await world()).spaces).toHaveLength(2);
+    expect(await spaces()).toHaveLength(2);
 
     expect(await runCli(['cleanup', '--tmux'], repoPath)).toEqual({
       stdout:
@@ -511,12 +632,40 @@ describe.serial('Horde worktree workflow', () => {
     });
     const state = await readFakeHerdrCoreState(statePath);
     expect({
-      ...(await world()),
+      spaces: await spaces(),
       parentShell: state.terminals.t1.state,
     }).toEqual({
       spaces: [homeSpace],
-      horde: notShown,
       parentShell: 'finished',
+    });
+  });
+
+  test('cleanup from the stale-worktree space sends its window to the main worktree’s space', async () => {
+    await setup();
+    await runCli(['work', '--no-focus', 'parent', 'repo']);
+    await runGitCommand(['push', '-u', 'origin', 'parent'], parentPath);
+    await runGitCommand(['push', 'origin', '--delete', 'parent'], repoPath);
+    await clearCalls();
+
+    expect(
+      await runCli(['cleanup'], parentPath, { HC_TERMINAL_ID: 't1' })
+    ).toEqual({
+      stdout:
+        'Removed repo/parent (upstream deleted)\n\nRemoved 1 worktree(s) (1 upstream deleted)\nClosed Horde space "repo@parent"\n',
+      stderr: 'Opened Horde space "repo@main"\n',
+      exitCode: 0,
+    });
+    const main = await spaceNamed('repo@main');
+    const state = await readFakeHerdrCoreState(statePath);
+    expect({ spaces: await spaces(), calls: state.calls }).toEqual({
+      spaces: [homeSpace, { ...main, terminals: ['t2'] }],
+      calls: [
+        `run --bg --json --no-parent --keep --cwd ${repoPath} --label herdr.space=${main.id} --label herdr.tab=${String(state.terminals.t2.labels['herdr.tab'])} --label herdr.seen=0`,
+        'doc.set',
+        'terminal.label t1 herdr.space= herdr.tab= herdr.close_to=t2',
+        'doc.set',
+        'terminal.kill t1',
+      ],
     });
   });
 
@@ -546,7 +695,7 @@ describe.serial('Horde worktree workflow', () => {
       exitCode: 0,
     });
     expect(
-      (await world()).spaces.map(({ name, folder }) => ({ name, folder }))
+      (await spaces()).map(({ name, folder }) => ({ name, folder }))
     ).toEqual([
       { name: 'home', folder: testDir },
       { name: 'repo@feature-x', folder: repoPath },
@@ -554,19 +703,26 @@ describe.serial('Horde worktree workflow', () => {
     ]);
   });
 
-  test('without Horde running, spaces still open and close, and showing one is a status line', async () => {
-    await setup({ horde: { running: false } });
+  test('outside any shown terminal, spaces still open and close, and showing one is a status line', async () => {
+    await setup();
     expect(await runCli(['work', '-t', 'parent', 'repo'])).toEqual({
       stdout: '',
       stderr:
         'Creating worktree for "parent"...\n' +
         'Created worktree "repo-parent"\n' +
         'Opened Horde space "repo@parent"\n' +
-        'Horde is not running, so space "repo@parent" is not shown\n',
+        'This terminal is not in a Horde space, so space "repo@parent" is not shown\n',
       exitCode: 0,
     });
     const parent = await spaceNamed('repo@parent');
-    expect((await world()).spaces).toEqual([
+    expect(
+      (await readFakeHerdrCoreState(statePath)).terminals.t1.labels
+    ).toEqual({
+      'herdr.space': parent.id,
+      'herdr.tab': matchString(TAB_ID),
+      'herdr.seen': '0',
+    });
+    expect(await spaces()).toEqual([
       homeSpace,
       {
         id: parent.id,
@@ -585,7 +741,7 @@ describe.serial('Horde worktree workflow', () => {
       exitCode: 0,
     });
     expect(await Bun.file(join(parentPath, 'test.txt')).exists()).toBe(false);
-    expect((await world()).spaces).toEqual([homeSpace]);
+    expect(await spaces()).toEqual([homeSpace]);
   });
 
   test('without herdr-core, opening fails clearly and cleaning still removes the worktree', async () => {

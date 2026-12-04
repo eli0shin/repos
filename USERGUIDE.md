@@ -995,7 +995,7 @@ The retired `workspaceManager` setting is ignored.
 
 ### Workspace Manager
 
-The Workspace Manager is Horde, with its terminals in herdr-core (`hc`). Repos needs `hc` and, to show spaces, `horde` on `PATH`. It supports nothing else: legacy Herdr (`HERDR_ENV`), tmux, and the Herdr app are gone.
+The Workspace Manager is Horde, with its terminals in herdr-core (`hc`). Repos needs `hc` on `PATH`; it never calls the `horde` CLI. It supports nothing else: legacy Herdr (`HERDR_ENV`), tmux, and the Herdr app are gone.
 
 Workspace management is automatic inside Horde: `HC_TERMINAL_ID` is set and this machine's layout shows that terminal. Terminals no space shows, such as hidden workers or terminals on another machine, are outside it. Elsewhere, use `--tmux` or `--no-focus` to enable it, and `--no-tmux` to disable it. These flags keep their historical names.
 
@@ -1003,12 +1003,18 @@ Repos creates and removes all Git worktrees. The Workspace Manager only opens, f
 
 Spaces live in herdr-core's `herdr-app` layout document, which Horde mirrors live, so repos opens, renames, and closes them whether or not Horde is running:
 
-- Opening starts this machine's login shell in the worktree with `hc run --bg`, labeled with a new space and tab, and adds the space to the layout. It never moves focus.
+- Opening starts this machine's login shell in the worktree with `hc run --bg`, labeled with a new space and tab, and adds the space to the layout. With `--no-focus` it never moves focus.
 - A space opened by hand keeps the folder it started in, and an unnamed space is called after the checkout its first terminal works in. When no space has the worktree's folder, repos also reuses a space whose first terminal works in the worktree, or one named after the worktree's folder, and leaves its name alone.
 - Closing ends the space's terminals and then removes it. When repos runs in the space it closes, its own terminal is taken out of the space first and ends last.
 - Writes are compare-and-set against the version read and retried when another client wrote first, and fields repos doesn't know survive.
 
-Only showing a space goes through Horde's CLI (`horde do space.select`). From outside Horde, a focused command also brings the window forward. When Horde isn't running, repos prints a status line and carries on. When herdr-core can't be reached, commands that open a space fail, and closing commands warn and close nothing while Git worktree removal still proceeds.
+Repos moves focus with herdr-core terminal labels, never through Horde's CLI. Only a Horde window whose shown tab holds the terminal repos runs in acts on them, on whichever device it runs, so nothing moves windows elsewhere:
+
+- Opening a new space with focus labels its shell `herdr.focus_from=<your terminal>`, and that window shows the new space.
+- Showing an existing space labels its first live terminal `herdr.focus_from=<your terminal>#<nonce>`, with a new nonce each time, and that window moves to it.
+- When `repos clean` or `repos cleanup` closes the space repos runs in, its own terminal is labeled `herdr.close_to=<terminal>` with the first live terminal of the main worktree's space, which repos opens first if needed. The window showing it goes there when the space closes.
+
+From a terminal no space shows, such as one outside Horde, a focused command opens or reuses the space and prints a status line saying it is not shown. No window has to be open. When herdr-core can't be reached, commands that open a space fail, and closing commands warn and close nothing while Git worktree removal still proceeds.
 
 ### Stacks
 

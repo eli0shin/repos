@@ -1,5 +1,7 @@
 # Manage spaces through herdr-core, and focus them through Horde
 
+Superseded in part by [ADR 0012](./0012-focus-through-terminal-labels.md): repos moves focus through terminal labels and no longer calls Horde's CLI.
+
 Supersedes [ADR 0001](./0001-configurable-workspace-manager.md) through [ADR 0010](./0010-frontend-setting-in-horde-config.md), except that the `--tmux`, `--no-tmux`, and `--no-focus` flags keep their names as [ADR 0003](./0003-remove-tmux.md) decided.
 
 Eli runs herdr-core (`hc`) with Horde as the only window. Repos drops every other Workspace Manager: legacy Herdr (its CLI, server, `HERDR_ENV`, and Managed Workspaces through `herdr workspace/pane/agent`), any remaining tmux handling, and the Herdr app with its `horde/frontend` selection file. With a single provider, the `workspaceManager` setting is retired and ignored, so existing configs still load.

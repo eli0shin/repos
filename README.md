@@ -42,6 +42,6 @@ curl -fsSL https://raw.githubusercontent.com/eli0shin/repos/main/install.sh | ba
 | `work <branch>`                               | Create worktree and cd into it (shell function)      |
 | `work-clean [args...]`                        | Remove worktree and cd to logical parent destination |
 
-The Workspace Manager is Horde over herdr-core (`hc`): repos finds, creates, renames, and closes spaces in herdr-core's layout document and asks the `horde` CLI only to show one. The `--tmux`, `--no-tmux`, and `--no-focus` flags keep their historical names and control it.
+The Workspace Manager is Horde over herdr-core (`hc`): repos finds, creates, renames, and closes spaces in herdr-core's layout document, and moves focus with terminal labels that the Horde window showing your terminal acts on, so it never calls the `horde` CLI. The `--tmux`, `--no-tmux`, and `--no-focus` flags keep their historical names and control it.
 
 See [USERGUIDE.md](./USERGUIDE.md) for complete documentation, including the Workspace Manager and repo-local worktree setup examples.
