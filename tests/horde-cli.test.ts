@@ -687,6 +687,32 @@ describe.serial('Horde worktree workflow', () => {
     });
   });
 
+  test('cleanup names the main worktree’s space after the branch it has checked out', async () => {
+    await setup();
+    await runGitCommand(['checkout', '-b', 'dev'], repoPath);
+    await runCli(['work', '--no-focus', 'parent', 'repo']);
+    await runGitCommand(['push', '-u', 'origin', 'parent'], parentPath);
+    await runGitCommand(['push', 'origin', '--delete', 'parent'], repoPath);
+
+    expect(
+      await runCli(['cleanup'], parentPath, { HC_TERMINAL_ID: 't1' })
+    ).toEqual({
+      stdout:
+        'Removed repo/parent (upstream deleted)\n\nRemoved 1 worktree(s) (1 upstream deleted)\nClosed Horde space "repo@parent"\n',
+      stderr: 'Opened Horde space "repo@dev"\n',
+      exitCode: 0,
+    });
+    expect(await spaces()).toEqual([
+      homeSpace,
+      {
+        id: matchString(SPACE_ID),
+        name: 'repo@dev',
+        folder: repoPath,
+        terminals: ['t2'],
+      },
+    ]);
+  });
+
   test('keeps colliding branch spaces distinct', async () => {
     await setup();
     const slashPath = join(testDir, 'repo-feature-x');
